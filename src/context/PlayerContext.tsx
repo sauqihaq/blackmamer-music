@@ -7,7 +7,9 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { getActiveLyricIndex } from '../utils/format';
 import { AudioEngine, type PlaybackTimeSnapshot } from '../audio/AudioEngine';
+import { shareSoundCloudTrack } from '../services/community';
 import { resolveSoundCloudUrl } from '../audio/soundcloudWidget';
 import {
   YouTubeNotConfiguredError,
@@ -105,28 +107,16 @@ interface PlayerContextValue {
   queue: string[];
   shuffle: boolean;
   repeat: RepeatMode;
-  volume: number;
-  muted: boolean;
-  eqEnabled: boolean;
-  eqPreset: EqPresetName;
-  eqGains: [number, number, number, number, number];
-  crossfade: number;
   playTrack: (trackOrId: Track | string, queueIds?: string[]) => void;
   togglePlay: () => void;
   nextTrack: () => void;
   prevTrack: () => void;
   seek: (seconds: number) => void;
-  setVolume: (v: number) => void;
-  toggleMute: () => void;
   toggleShuffle: () => void;
   cycleRepeat: () => void;
   addToQueue: (trackId: string) => void;
   removeFromQueue: (trackId: string) => void;
   moveQueueItem: (fromIndex: number, toIndex: number) => void;
-  setEqEnabled: (v: boolean) => void;
-  selectEqPreset: (name: Exclude<EqPresetName, 'Custom'>) => void;
-  setEqBand: (index: number, db: number) => void;
-  setCrossfade: (sec: number) => void;
   getAnalyser: () => AnalyserNode | null;
   isSoundCloudActive: () => boolean;
   subscribeTime: (fn: (snap: PlaybackTimeSnapshot) => void) => () => void;
@@ -137,6 +127,41 @@ interface PlayerContextValue {
   updateSettings: (patch: Partial<AppSettings>) => void;
   toast: ToastMessage | null;
   showToast: (text: string, tone?: 'info' | 'error') => void;
+}
+
+interface VolumeState {
+  volume: number;
+  muted: boolean;
+  setVolume: (v: number) => void;
+  toggleMute: () => void;
+}
+
+const VolumeContext = createContext<VolumeState | null>(null);
+
+export function useVolume() {
+  const value = useContext(VolumeContext);
+  if (!value) throw new Error('Volume needs PlayerProvider');
+  return value;
+}
+
+interface EqualizerState {
+  crossfade: number;
+  setCrossfade: (sec: number) => void;
+  eqAvailable: boolean;
+  eqEnabled: boolean;
+  eqPreset: EqPresetName;
+  eqGains: [number, number, number, number, number];
+  setEqEnabled: (v: boolean) => void;
+  selectEqPreset: (name: Exclude<EqPresetName, 'Custom'>) => void;
+  setEqBand: (index: number, db: number) => void;
+}
+
+const EqualizerContext = createContext<EqualizerState | null>(null);
+
+export function useEqualizer() {
+  const eq = useContext(EqualizerContext);
+  if (!eq) throw new Error('Equalizer needs PlayerProvider');
+  return eq;
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -244,6 +269,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [repeat, setRepeat] = useState<RepeatMode>('off');
   const [volume, setVolumeState] = useState(persisted.volume ?? 0.78);
   const [muted, setMuted] = useState(false);
+  const [eqAvailable, setEqAvailable] = useState(false);
   const [eqEnabled, setEqEnabledState] = useState(persisted.eqEnabled ?? true);
   const [eqPreset, setEqPreset] = useState<EqPresetName>(persisted.eqPreset ?? 'Studio');
   const [eqGains, setEqGains] = useState<[number, number, number, number, number]>(
@@ -280,6 +306,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   if (!engineRef.current) {
     engineRef.current = new AudioEngine({
+      onEqAvailable: setEqAvailable,
       onEnded: () => {
         const { repeat: rep } = stateRef.current;
         if (rep === 'one') {
@@ -291,7 +318,17 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       },
       onPlayStateChange: (playing) => setIsPlaying(playing),
       onTrackMetaUpdate: (trackId, meta) => {
-        const patch = (list: Track[]) => list.map((t) => (t.id === trackId ? { ...t, ...meta } : t));
+        const patch = (list: Track[]) => {
+          const index = list.findIndex(t => t.id === trackId);
+          if (index < 0) return list;
+          const track = list[index];
+          const changes = Object.entries(meta).filter(([key, value]) =>
+            value !== undefined && value !== track[key as keyof Track]);
+          if (!changes.length) return list;
+          const next = list.slice();
+          next[index] = { ...track, ...Object.fromEntries(changes) };
+          return next;
+        };
         setCustomTracks(patch);
         setAudiusTracks(patch);
         setSubsonicTracks(patch);
@@ -303,8 +340,11 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
   }
 
+  // Keep StrictMode's setup/cleanup replay from disposing the live audio graph.
+  const disposal = useRef<number>();
   // Apply initial audio engine settings & prime initial track (paused)
   useEffect(() => {
+    clearTimeout(disposal.current);
     const engine = engineRef.current!;
     engine.setVolume(volume, muted);
     engine.setEqualizer(eqEnabled, eqGains);
@@ -313,8 +353,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       void engine.loadTrack(currentTrack, false, 0, false);
     }
     return () => {
-      engine.dispose();
-      engineRef.current = null;
+      disposal.current = window.setTimeout(() => engine.dispose(), 0);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -422,12 +461,12 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (currentTrack.source === 'synth') return;
     if (currentTrack.lyrics && currentTrack.lyrics.length > 0) return;
     if (lyricsFetchedRef.current.has(currentTrack.id)) return;
-    lyricsFetchedRef.current.add(currentTrack.id);
 
     let cancelled = false;
     const tid = currentTrack.id;
     void fetchSyncedLyrics(currentTrack.title, currentTrack.artist, currentTrack.duration).then((lines) => {
       if (cancelled) return;
+      lyricsFetchedRef.current.add(tid);
       const patch = (list: Track[]) =>
         list.map((t) =>
           t.id === tid ? { ...t, lyrics: lines, lyricsSource: lines.length ? ('lrclib' as const) : ('none' as const) } : t
@@ -449,7 +488,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => {
       cancelled = true;
     };
-  }, [currentTrack, settings.autoLyrics]);
+  }, [currentTrack?.id, currentTrack?.title, currentTrack?.artist, settings.autoLyrics]);
 
   const openSoundCloudForTrack = useCallback((track: Track) => {
     setScSearchHint(`${track.title} ${track.artist}`);
@@ -889,18 +928,22 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const addSoundCloudUrl = useCallback(
     async (url: string, playNow = true): Promise<Track> => {
+      // Save in parallel so the catalog never blocks playback.
+      const shared = shareSoundCloudTrack(url);
       const existing = stateRef.current.tracks.find(
         (t) => t.source === 'soundcloud' && t.soundcloudUrl?.toLowerCase() === url.trim().toLowerCase()
       );
-      if (existing) {
-        if (playNow) playTrack(existing);
-        return existing;
+      const track = existing ?? await resolveSoundCloudUrl(url);
+      if (!existing) {
+        setCustomTracks((prev) => [track, ...prev]);
+        setQueue((prev) => [track.id, ...prev.filter((id) => id !== track.id)]);
       }
-      const track = await resolveSoundCloudUrl(url);
-      setCustomTracks((prev) => [track, ...prev]);
-      setQueue((prev) => [track.id, ...prev.filter((id) => id !== track.id)]);
-      showToast(`Added "${track.title}" from SoundCloud`);
       if (playNow) playTrack(track);
+      void shared.then(status => {
+        if (status === 'saved') showToast('Lagu tersedia di pencarian SoundCloud bersama.');
+        else if (status === 'failed') showToast('Tersimpan di perangkat ini. Katalog belum tersinkron, coba tempel ulang.', 'error');
+        else showToast('Hanya tersimpan di perangkat ini. Katalog perlu link lagu publik.');
+      });
       return track;
     },
     [playTrack, showToast]
@@ -908,7 +951,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const addSoundCloudResult = useCallback(
     (item: SoundCloudSearchResult, playNow = true): Track => {
-      const existing = stateRef.current.tracks.find((t) => t.id === item.id);
+      const existing = stateRef.current.tracks.find(
+        (t) => t.id === item.id || t.soundcloudUrl?.split('?')[0] === item.permalinkUrl
+      );
       if (existing) {
         if (playNow) playTrack(existing);
         return existing;
@@ -1010,13 +1055,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
   }, []);
 
-  const setEqEnabled = useCallback(
-    (v: boolean) => {
-      setEqEnabledState(v);
-      engineRef.current?.setEqualizer(v, eqGains);
-    },
-    [eqGains]
-  );
+  useEffect(() => {
+    engineRef.current?.setEqualizer(eqEnabled, eqGains);
+  }, [eqEnabled, eqGains]);
 
   const selectEqPreset = useCallback((name: Exclude<EqPresetName, 'Custom'>) => {
     const preset = EQ_PRESETS.find((p) => p.name === name);
@@ -1025,15 +1066,14 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setEqPreset(name);
     setEqGains(copy);
     setEqEnabledState(true);
-    engineRef.current?.setEqualizer(true, copy);
   }, []);
 
   const setEqBand = useCallback((index: number, db: number) => {
     const clamped = Math.max(-12, Math.min(12, Math.round(db * 10) / 10));
     setEqGains((prev) => {
+      if (prev[index] === clamped) return prev;
       const next: [number, number, number, number, number] = [...prev];
       next[index] = clamped;
-      engineRef.current?.setEqualizer(true, next);
       return next;
     });
     setEqPreset('Custom');
@@ -1123,28 +1163,16 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       queue,
       shuffle,
       repeat,
-      volume,
-      muted,
-      eqEnabled,
-      eqPreset,
-      eqGains,
-      crossfade,
       playTrack,
       togglePlay,
       nextTrack,
       prevTrack,
       seek,
-      setVolume,
-      toggleMute,
       toggleShuffle,
       cycleRepeat,
       addToQueue,
       removeFromQueue,
       moveQueueItem,
-      setEqEnabled,
-      selectEqPreset,
-      setEqBand,
-      setCrossfade,
       getAnalyser,
       isSoundCloudActive,
       subscribeTime,
@@ -1199,28 +1227,16 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       queue,
       shuffle,
       repeat,
-      volume,
-      muted,
-      eqEnabled,
-      eqPreset,
-      eqGains,
-      crossfade,
       playTrack,
       togglePlay,
       nextTrack,
       prevTrack,
       seek,
-      setVolume,
-      toggleMute,
       toggleShuffle,
       cycleRepeat,
       addToQueue,
       removeFromQueue,
       moveQueueItem,
-      setEqEnabled,
-      selectEqPreset,
-      setEqBand,
-      setCrossfade,
       getAnalyser,
       isSoundCloudActive,
       subscribeTime,
@@ -1232,7 +1248,21 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     ]
   );
 
-  return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
+  const volumeState = useMemo(() => ({ volume, muted, setVolume, toggleMute }),
+    [volume, muted, setVolume, toggleMute]);
+
+  // Only the EQ panel subscribes to rapid filter changes.
+  const eq = useMemo(() => ({
+    crossfade, setCrossfade, eqAvailable, eqEnabled, eqPreset, eqGains, setEqEnabled: setEqEnabledState, selectEqPreset, setEqBand,
+  }), [crossfade, setCrossfade, eqAvailable, eqEnabled, eqPreset, eqGains, selectEqPreset, setEqBand]);
+
+  return (
+    <PlayerContext.Provider value={value}>
+      <VolumeContext.Provider value={volumeState}>
+        <EqualizerContext.Provider value={eq}>{children}</EqualizerContext.Provider>
+      </VolumeContext.Provider>
+    </PlayerContext.Provider>
+  );
 };
 
 export function usePlayer(): PlayerContextValue {
@@ -1245,6 +1275,16 @@ export function usePlayer(): PlayerContextValue {
  * Isolated high-frequency (~10 Hz) playback time hook so only seek bars and
  * synced lyrics update during playback, keeping CPU usage near zero.
  */
+export function useLyricIndex(lyrics: Track['lyrics']) {
+  const { subscribeTime, getTime } = usePlayer();
+  const [index, setIndex] = useState(() => getActiveLyricIndex(lyrics, getTime().currentTime));
+  useEffect(() => {
+    if (!lyrics?.length) return;
+    return subscribeTime(({ currentTime }) => setIndex(getActiveLyricIndex(lyrics, currentTime)));
+  }, [lyrics, subscribeTime]);
+  return index;
+}
+
 export function usePlaybackTime(): PlaybackTimeSnapshot {
   const { subscribeTime, getTime } = usePlayer();
   const [snap, setSnap] = useState<PlaybackTimeSnapshot>(getTime);

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { m } from 'framer-motion';
 import { Cloud, ListMusic, Loader2, PlaySquare, Plus, Search, Settings } from 'lucide-react';
+import { useCommunitySearch } from '../services/community';
 import { usePlayer } from '../context/PlayerContext';
 import { searchMainstreamTracks } from '../providers/charts';
 import type { Track } from '../types/music';
@@ -15,6 +16,7 @@ export const CommandPalette: React.FC = () => {
     playTrack,
     openPlaylist,
     addSoundCloudUrl,
+    addSoundCloudResult,
     addYouTubeUrl,
     setCreatePlOpen,
     setScModalOpen,
@@ -39,6 +41,7 @@ export const CommandPalette: React.FC = () => {
   const isScLink = isValidSoundCloudUrl(query);
   const isYtLink = isValidYouTubeUrl(query);
   const isAnyLink = isScLink || isYtLink;
+  const community = useCommunitySearch(commandOpen && !isAnyLink ? query : '');
 
   useEffect(() => {
     const q = query.trim();
@@ -95,7 +98,7 @@ export const CommandPalette: React.FC = () => {
       out.push({
         id: 'import-sc',
         title: 'Import & Play from SoundCloud',
-        subtitle: query.trim(),
+        subtitle: 'Lagu publik bisa dicari semua pengguna.',
         kind: 'soundcloud',
         run: async () => {
           setImporting(true);
@@ -141,6 +144,19 @@ export const CommandPalette: React.FC = () => {
           playTrack(t);
           setCommandOpen(false);
         },
+      });
+    }
+
+    for (const item of community?.items.slice(0, 5) ?? []) {
+      if (seenIds.has(item.id)) continue;
+      seenIds.add(item.id);
+      out.push({
+        id: 'community-' + item.id,
+        title: item.title,
+        subtitle: item.artist + ' • SoundCloud bersama',
+        cover: item.cover,
+        kind: 'soundcloud',
+        run: () => { addSoundCloudResult(item, true); setCommandOpen(false); },
       });
     }
 
@@ -218,7 +234,7 @@ export const CommandPalette: React.FC = () => {
     }
 
     return out;
-  }, [query, isScLink, isYtLink, tracks, liveHits, playlists, playTrack, openPlaylist, addSoundCloudUrl, addYouTubeUrl, setCommandOpen, setCreatePlOpen, setScModalOpen, setView]);
+  }, [query, isScLink, isYtLink, community, addSoundCloudResult, tracks, liveHits, playlists, playTrack, openPlaylist, addSoundCloudUrl, addYouTubeUrl, setCommandOpen, setCreatePlOpen, setScModalOpen, setView]);
 
   if (!commandOpen) return null;
 

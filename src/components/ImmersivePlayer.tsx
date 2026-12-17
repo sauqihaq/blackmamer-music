@@ -20,9 +20,9 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { usePlaybackTime, usePlayer } from '../context/PlayerContext';
+import { useVolume, useLyricIndex, usePlaybackTime, usePlayer } from '../context/PlayerContext';
 import { isTauri, windowClose, windowMinimize, windowToggleMaximize } from '../services/platform';
-import { formatTime, getActiveLyricIndex } from '../utils/format';
+import { formatTime } from '../utils/format';
 import { GlassCircleButton } from './GlassButton';
 import { HeartBurstButton } from './HeartBurstButton';
 import { WaveformVisualizer } from './WaveformVisualizer';
@@ -57,9 +57,8 @@ const ImmersiveSeek: React.FC = () => {
 
 const ImmersiveLyrics: React.FC<{ mobile?: boolean }> = ({ mobile = false }) => {
   const { currentTrack, seek } = usePlayer();
-  const { currentTime } = usePlaybackTime();
   const lyrics = currentTrack?.lyrics;
-  const activeIdx = getActiveLyricIndex(lyrics, currentTime);
+  const activeIdx = useLyricIndex(lyrics);
   const activeRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
@@ -79,7 +78,6 @@ const ImmersiveLyrics: React.FC<{ mobile?: boolean }> = ({ mobile = false }) => 
       {lyrics.map((line, i) => {
         const dist = Math.abs(i - activeIdx);
         const isActive = i === activeIdx;
-        const blur = isActive ? 0 : Math.min(2.6, dist * 0.75);
         const opacity = isActive ? 1 : Math.max(0.28, 0.62 - dist * 0.14);
         return (
           <button
@@ -88,10 +86,9 @@ const ImmersiveLyrics: React.FC<{ mobile?: boolean }> = ({ mobile = false }) => 
             type="button"
             onClick={() => seek(line.time)}
             style={{
-              filter: blur > 0 ? `blur(${blur}px)` : 'none',
               opacity,
             }}
-            className={`cursor-pointer text-left leading-tight transition-all duration-300 hover:opacity-100 ${
+            className={`cursor-pointer text-left leading-tight transition-[opacity,scale,color] duration-300 hover:opacity-100 ${
               isActive
                 ? mobile
                   ? 'text-glass-shadow text-2xl font-bold text-white'
@@ -122,10 +119,6 @@ export const ImmersivePlayer: React.FC = () => {
     toggleShuffle,
     repeat,
     cycleRepeat,
-    volume,
-    muted,
-    setVolume,
-    toggleMute,
     isLiked,
     toggleLike,
     eqOpen,
@@ -135,6 +128,7 @@ export const ImmersivePlayer: React.FC = () => {
   } = usePlayer();
   const [mobileLyrics, setMobileLyrics] = useState(false);
 
+  const { volume, muted, setVolume, toggleMute } = useVolume();
   if (!immersive || !currentTrack) return null;
 
   const effVol = muted ? 0 : volume;

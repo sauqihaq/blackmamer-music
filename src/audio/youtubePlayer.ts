@@ -411,6 +411,7 @@ export class YouTubeBridge {
   private volume = 0.78;
   private lastVideoId: string | null = null;
   private lastTime = 0;
+  private reportedDuration = 0;
   private pendingLoad: { videoId: string; autoplay: boolean; startAt: number } | null = null;
   private callbacks: YouTubeBridgeCallbacks;
 
@@ -442,8 +443,9 @@ export class YouTubeBridge {
           this.lastTime = t;
           this.callbacks.onProgress(t);
         }
-        if (Number.isFinite(d) && d > 0) {
-          this.callbacks.onMetadata({ duration: Math.round(d) });
+        if (Number.isFinite(d) && d > 0 && Math.round(d) !== this.reportedDuration) {
+          this.reportedDuration = Math.round(d);
+          this.callbacks.onMetadata({ duration: this.reportedDuration });
         }
       } catch {
         // Ignore transient iframe state
@@ -481,7 +483,10 @@ export class YouTubeBridge {
       const meta: { title?: string; artist?: string; duration?: number } = {};
       if (data?.title) meta.title = data.title;
       if (data?.author) meta.artist = data.author;
-      if (Number.isFinite(dur) && dur > 0) meta.duration = Math.round(dur);
+      if (Number.isFinite(dur) && dur > 0) {
+        this.reportedDuration = Math.round(dur);
+        meta.duration = this.reportedDuration;
+      }
       if (Object.keys(meta).length > 0) {
         this.callbacks.onMetadata(meta);
       }
@@ -491,6 +496,7 @@ export class YouTubeBridge {
   }
 
   async playVideo(videoId: string, autoplay = true, startAt = 0): Promise<void> {
+    this.reportedDuration = 0;
     this.lastVideoId = videoId;
     this.lastTime = Math.max(0, startAt);
 

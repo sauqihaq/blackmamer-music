@@ -177,9 +177,6 @@
   border-left-color: rgba(255, 255, 255, 0.50);
 }
 
-.glass-pill-dir:active {
-  transform: scale(0.98);
-}
 
 /* Signature Active Sidebar Tab with Concave Inverted-Corner Scoop */
 .nav-tab-active {
@@ -238,9 +235,6 @@
     rgba(12, 14, 18, 0.42);
 }
 
-.glass-circle:active {
-  transform: scale(0.92);
-}
 
 /* Luminous Pure-White Active Pill / Circle Button */
 .glass-white-btn {
@@ -263,9 +257,6 @@
     0 8px 20px rgba(0, 0, 0, 0.32);
 }
 
-.glass-white-btn:active {
-  transform: scale(0.94);
-}
 
 /* Readable crisp shadow for text floating over vibrant transparent glass */
 .text-glass-shadow {
@@ -390,4 +381,48 @@ input[type='range'].glass-range::-moz-range-thumb {
 .pb-safe {
   padding-bottom: var(--safe-bottom);
 }
+}
+
+.selection-light {
+  pointer-events: none;
+  background: linear-gradient(#fff, #edf0f6);
+  box-shadow: 0 4px 16px #fff3, inset 0 1px #fff;
+  transition: transform 300ms cubic-bezier(.22,1,.36,1), opacity 150ms ease;
+}
+
+@keyframes pane-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes icon-swap {
+  from { opacity: 0; scale: .68; rotate: -12deg; }
+  to { opacity: 1; scale: 1; rotate: 0deg; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pane-enter { animation: pane-enter 210ms ease-out; }
+  button:not(:disabled) {
+    touch-action: manipulation;
+    transition: scale 190ms cubic-bezier(.2,.9,.35,1.35), color 170ms ease,
+      background-color 160ms ease, border-color 160ms ease, box-shadow 170ms ease, opacity 150ms ease;
+  }
+  button:not(:disabled):active {
+    scale: .96;
+    transition-duration: 65ms;
+  }
+  button.glass-circle:active, button.glass-white-btn:active { scale: .91; }
+  button > svg:is(.lucide-play,.lucide-pause,.lucide-volume-x,.lucide-volume-2,.lucide-repeat,.lucide-repeat-1),
+  button[aria-pressed="true"] > svg:not(.animate-spin) {
+    animation: icon-swap 210ms cubic-bezier(.15,.8,.32,1.25);
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  button:is(.glass-white-btn,.glass-circle):enabled:hover:not(:active) { scale: 1.045; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0s !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
 }

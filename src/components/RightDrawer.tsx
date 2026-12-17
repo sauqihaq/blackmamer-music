@@ -1,14 +1,13 @@
 import React, { useEffect, useRef } from 'react';
 import { ArrowDown, ArrowUp, Cloud, Maximize2, PlaySquare, X } from 'lucide-react';
-import { usePlaybackTime, usePlayer } from '../context/PlayerContext';
-import { formatTime, getActiveLyricIndex } from '../utils/format';
+import { useLyricIndex, usePlayer } from '../context/PlayerContext';
+import { formatTime } from '../utils/format';
 import { GlassCircleButton } from './GlassButton';
 
 const SyncedLyricsList: React.FC = () => {
   const { currentTrack, seek } = usePlayer();
-  const { currentTime } = usePlaybackTime();
   const lyrics = currentTrack?.lyrics;
-  const activeIdx = getActiveLyricIndex(lyrics, currentTime);
+  const activeIdx = useLyricIndex(lyrics);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const activeRef = useRef<HTMLButtonElement | null>(null);
 
@@ -38,7 +37,6 @@ const SyncedLyricsList: React.FC = () => {
       {lyrics.map((line, i) => {
         const dist = Math.abs(i - activeIdx);
         const isActive = i === activeIdx;
-        const blur = isActive ? 0 : Math.min(1.3, dist * 0.45);
         const opacity = isActive ? 1 : Math.max(0.38, 0.72 - dist * 0.14);
         return (
           <button
@@ -47,10 +45,9 @@ const SyncedLyricsList: React.FC = () => {
             type="button"
             onClick={() => seek(line.time)}
             style={{
-              filter: blur > 0 ? `blur(${blur}px)` : 'none',
               opacity,
             }}
-            className={`text-glass-shadow cursor-pointer leading-snug transition-all duration-300 hover:opacity-100 ${
+            className={`text-glass-shadow cursor-pointer leading-snug transition-[opacity,scale,color] duration-300 hover:opacity-100 ${
               isActive
                 ? 'scale-[1.03] text-[14px] font-bold text-white'
                 : 'text-[13px] font-medium text-white/85'
@@ -86,23 +83,27 @@ export const RightDrawer: React.FC = () => {
 
   if (!rightOpen || !currentTrack) return null;
 
-  const queueTracks = queue
-    .map((id) => tracks.find((t) => t.id === id))
+  const byId = rightTab === 'queue' ? new Map(tracks.map(t => [t.id, t])) : null;
+  const queueTracks = (byId ? queue : [])
+    .map((id) => byId?.get(id))
     .filter((t): t is NonNullable<typeof t> => Boolean(t));
 
   return (
     <aside className="glass-panel hidden w-[264px] shrink-0 flex-col overflow-hidden rounded-[26px] p-4 lg:flex xl:w-[278px]">
       {/* Segmented Lyrics / Queue toggle */}
-      <div className="mb-4 flex h-10 shrink-0 items-center rounded-full border border-white/25 bg-black/30 p-1">
+      <div className="relative mb-4 flex h-10 shrink-0 items-center rounded-full border border-white/25 bg-black/30 p-1">
+        <span aria-hidden="true" className="selection-light absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full"
+          style={{ transform: rightTab === 'queue' ? 'translateX(100%)' : 'translateX(0)' }} />
         {(['lyrics', 'queue'] as const).map((tab) => {
           const active = rightTab === tab;
           return (
             <button
               key={tab}
               type="button"
+              aria-pressed={active}
               onClick={() => setRightTab(tab)}
-              className={`h-full flex-1 cursor-pointer rounded-full text-xs font-semibold capitalize transition ${
-                active ? 'glass-white-btn text-[#090a0d]' : 'text-white/80 hover:text-white'
+              className={`relative h-full flex-1 cursor-pointer rounded-full text-xs font-semibold capitalize transition ${
+                active ? 'text-[#090a0d]' : 'text-white/80 hover:text-white'
               }`}
             >
               {tab}
@@ -112,7 +113,7 @@ export const RightDrawer: React.FC = () => {
       </div>
 
       {rightTab === 'lyrics' ? (
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div className="pane-enter flex min-h-0 flex-1 flex-col" key="lyrics">
           <div className="group relative mx-auto aspect-square w-full max-w-[214px] shrink-0 overflow-hidden rounded-[18px] border border-white/30 shadow-[0_14px_30px_rgba(0,0,0,0.45)]">
             <img
               src={currentTrack.cover}
@@ -159,7 +160,7 @@ export const RightDrawer: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div className="glass-scroll min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
+        <div key="queue" className="pane-enter glass-scroll min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
           <p className="mb-2 px-1 text-[10px] font-bold tracking-[0.14em] text-white/65 uppercase">
             Playback Queue ({queueTracks.length})
           </p>

@@ -12,6 +12,7 @@ export function isValidSoundCloudUrl(raw: string): boolean {
   try {
     const u = new URL(raw.trim());
     const host = u.hostname.toLowerCase();
+    if (!['https:', 'http:'].includes(u.protocol) || u.username || u.password || u.port) return false;
     return (
       host === 'soundcloud.com' ||
       host === 'www.soundcloud.com' ||

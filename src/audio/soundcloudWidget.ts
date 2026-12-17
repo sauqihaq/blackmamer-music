@@ -235,6 +235,8 @@ export class SoundCloudBridge {
   private iframe: HTMLIFrameElement | null = null;
   private widget: SCWidgetInstance | null = null;
   private currentUrl = '';
+  private requestId = 0;
+  private wantsPlay = false;
   private ready = false;
   private volume = 0.78;
   private callbacks: SCBridgeCallbacks;
@@ -243,8 +245,7 @@ export class SoundCloudBridge {
     this.callbacks = callbacks;
   }
 
-  private async ensureWidget(initialUrl: string, autoplay: boolean): Promise<{ widget: SCWidgetInstance; justCreated: boolean }> {
-    await loadSoundCloudWidgetApi();
+  private ensureWidget(initialUrl: string): { widget: SCWidgetInstance; justCreated: boolean } {
     if (this.widget && this.iframe) return { widget: this.widget, justCreated: false };
 
     const iframe = document.createElement('iframe');
@@ -263,7 +264,7 @@ export class SoundCloudBridge {
     iframe.style.pointerEvents = 'none';
     const params = new URLSearchParams({
       url: initialUrl,
-      auto_play: String(autoplay),
+      auto_play: 'false',
       hide_related: 'true',
       show_comments: 'false',
       show_user: 'false',
@@ -296,9 +297,10 @@ export class SoundCloudBridge {
       this.ready = true;
       widget.setVolume(Math.round(this.volume * 100));
       syncSoundMeta();
-      if (autoplay) widget.play();
+      if (this.wantsPlay && this.currentUrl === initialUrl) widget.play();
     });
     widget.bind(SC.Widget.Events.PLAY, () => {
+      if (!this.wantsPlay) { widget.pause(); return; }
       this.callbacks.onStateChange(true);
       syncSoundMeta();
     });
@@ -321,8 +323,12 @@ export class SoundCloudBridge {
   }
 
   async playUrl(url: string, autoplay = true): Promise<void> {
+    const id = ++this.requestId;
+    this.wantsPlay = autoplay;
     try {
-      const { widget, justCreated } = await this.ensureWidget(url, autoplay);
+      await loadSoundCloudWidgetApi();
+      if (id !== this.requestId) return;
+      const { widget, justCreated } = this.ensureWidget(url);
       if (justCreated) return;
       if (this.currentUrl === url && this.ready) {
         widget.setVolume(Math.round(this.volume * 100));
@@ -331,7 +337,7 @@ export class SoundCloudBridge {
       }
       this.currentUrl = url;
       widget.load(url, {
-        auto_play: autoplay,
+        auto_play: false,
         hide_related: true,
         show_comments: false,
         show_user: false,
@@ -339,6 +345,7 @@ export class SoundCloudBridge {
         show_teaser: false,
         visual: false,
         callback: () => {
+          if (id !== this.requestId) return;
           this.ready = true;
           widget.setVolume(Math.round(this.volume * 100));
           widget.getCurrentSound((sound) => {
@@ -350,7 +357,7 @@ export class SoundCloudBridge {
               cover: (sound.artwork_url || sound.user?.avatar_url)?.replace('-large', '-t500x500'),
             });
           });
-          if (autoplay) widget.play();
+          if (this.wantsPlay) widget.play();
         },
       });
     } catch (err) {
@@ -359,10 +366,12 @@ export class SoundCloudBridge {
   }
 
   play(): void {
+    this.wantsPlay = true;
     this.widget?.play();
   }
 
   pause(): void {
+    this.wantsPlay = false;
     this.widget?.pause();
   }
 
@@ -378,6 +387,8 @@ export class SoundCloudBridge {
   }
 
   stop(): void {
+    this.wantsPlay = false;
+    this.requestId++;
     if (this.widget) {
       try {
         this.widget.pause();

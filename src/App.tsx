@@ -1,5 +1,5 @@
 import React, { Suspense, lazy } from 'react';
-import { AnimatePresence, LazyMotion, domAnimation, m } from 'framer-motion';
+import { AnimatePresence, LazyMotion, MotionConfig, domAnimation, m } from 'framer-motion';
 import { AmbientBackground } from './components/AmbientBackground';
 import { MobileBottomNav, MobileHeader } from './components/MobileNav';
 import { PlayerDock } from './components/PlayerDock';
@@ -133,9 +133,11 @@ const AppShell: React.FC = () => {
 
 export const App: React.FC = () => (
   <LazyMotion features={domAnimation}>
-    <PlayerProvider>
-      <AppShell />
-    </PlayerProvider>
+    <MotionConfig reducedMotion="user">
+      <PlayerProvider>
+        <AppShell />
+      </PlayerProvider>
+    </MotionConfig>
   </LazyMotion>
 );
 

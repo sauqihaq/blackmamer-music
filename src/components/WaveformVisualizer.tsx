@@ -62,8 +62,14 @@ export const WaveformVisualizer: React.FC<WaveformVisualizerProps> = ({
       }
     };
 
+    let lastFrame = 0;
     const tick = (now: number) => {
       if (!running || document.hidden) return;
+      if (now - lastFrame < 30 || canvas.clientWidth === 0) {
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+      lastFrame = now;
       const analyser = getAnalyser();
       const scMode = isSoundCloudActive();
 

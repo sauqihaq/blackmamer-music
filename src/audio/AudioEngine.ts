@@ -12,6 +12,7 @@ export interface PlaybackTimeSnapshot {
 type TimeListener = (snap: PlaybackTimeSnapshot) => void;
 
 export interface EngineCallbacks {
+  onEqAvailable: (available: boolean) => void;
   onEnded: () => void;
   onPlayStateChange: (playing: boolean) => void;
   onTrackMetaUpdate: (trackId: string, meta: Partial<Track>) => void;
@@ -229,7 +230,9 @@ export class AudioEngine {
 
   private async playViaDirectFallback(track: Track, startAt: number): Promise<void> {
     if (!track.audioUrl) return;
+    const seq = this.loadSeq;
     this.usingDirectFallback = true;
+    this.callbacks.onEqAvailable(false);
     this.htmlAudio?.pause();
     if (!this.directAudio) {
       const da = new Audio();
@@ -257,10 +260,12 @@ export class AudioEngine {
     if (startAt > 0) this.directAudio.currentTime = startAt;
     try {
       await this.directAudio.play();
+      if (seq !== this.loadSeq) return;
       this.isPlaying = true;
       this.callbacks.onPlayStateChange(true);
       this.startTicking();
     } catch {
+      if (seq !== this.loadSeq) return;
       this.isPlaying = false;
       this.callbacks.onPlayStateChange(false);
     }
@@ -394,6 +399,7 @@ export class AudioEngine {
     const fade = useCrossfade && this.isPlaying ? Math.min(this.crossfade, 6) : 0.04;
 
     this.currentTrack = track;
+    this.callbacks.onEqAvailable(track.source === 'synth' || isHtmlSource(track.source));
     this.currentTime = Math.max(0, startAt);
     this.duration = track.duration || 180;
     this.emitTime();
@@ -441,6 +447,7 @@ export class AudioEngine {
       if (!track.audioUrl) return;
       const audio = this.ensureHtmlAudio();
       this.connectHtmlToWebAudio(audio);
+      this.callbacks.onEqAvailable(Boolean(this.htmlMediaNode));
       audio.src = track.audioUrl;
       if (startAt > 0) audio.currentTime = startAt;
       if (this.htmlDeckGain && this.ctx) {
@@ -461,6 +468,7 @@ export class AudioEngine {
           this.callbacks.onPlayStateChange(true);
           this.startTicking();
         } catch {
+          if (seq !== this.loadSeq || this.usingDirectFallback) return;
           this.isPlaying = false;
           this.callbacks.onPlayStateChange(false);
         }
@@ -523,6 +531,7 @@ export class AudioEngine {
   async play(): Promise<void> {
     if (!this.currentTrack) return;
     if (this.isPlaying) return;
+    if (this.ctx?.state === 'suspended') void this.ctx.resume();
 
     if (this.currentTrack.source === 'youtube') {
       this.ytBridge.play();
@@ -622,7 +631,9 @@ export class AudioEngine {
     if (!this.ctx || this.eqFilters.length === 0) return;
     const now = this.ctx.currentTime;
     this.eqFilters.forEach((filter, i) => {
-      filter.gain.setTargetAtTime(enabled ? gains[i] : 0, now, 0.03);
+      const target = enabled ? gains[i] : 0;
+      filter.gain.cancelScheduledValues(now);
+      filter.gain.setTargetAtTime(target, now, 0.012);
     });
   }
 

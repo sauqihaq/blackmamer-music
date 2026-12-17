@@ -1,6 +1,6 @@
 import React, { useCallback, useRef } from 'react';
 import { m } from 'framer-motion';
-import { usePlayer } from '../context/PlayerContext';
+import { useEqualizer, usePlayer } from '../context/PlayerContext';
 import { EQ_LABELS, EQ_PRESETS } from '../data/defaultCatalog';
 import { GlassToggle } from './GlassButton';
 
@@ -40,18 +40,24 @@ export const EqualizerPopover: React.FC = () => {
   const {
     eqOpen,
     setEqOpen,
+    currentTrack,
+  } = usePlayer();
+  const {
+    crossfade,
+    setCrossfade,
+    eqAvailable,
     eqEnabled,
     setEqEnabled,
     eqPreset,
     eqGains,
     selectEqPreset,
     setEqBand,
-    crossfade,
-    setCrossfade,
-    isSoundCloudActive,
-  } = usePlayer();
+  } = useEqualizer();
   const svgRef = useRef<SVGSVGElement | null>(null);
   const draggingIdx = useRef<number | null>(null);
+
+  const pending = useRef(0);
+  React.useEffect(() => () => cancelAnimationFrame(pending.current), []);
 
   const updateFromClientY = useCallback(
     (clientY: number) => {
@@ -60,7 +66,8 @@ export const EqualizerPopover: React.FC = () => {
       if (idx === null || !svg) return;
       const rect = svg.getBoundingClientRect();
       const y = ((clientY - rect.top) / rect.height) * SVG_H;
-      setEqBand(idx, yToDb(y));
+      cancelAnimationFrame(pending.current);
+      pending.current = requestAnimationFrame(() => setEqBand(idx, yToDb(y)));
     },
     [setEqBand]
   );
@@ -73,7 +80,8 @@ export const EqualizerPopover: React.FC = () => {
   }));
   const linePath = buildSmoothPath(points);
   const areaPath = `${linePath} L ${points[points.length - 1].x} ${SVG_H} L ${points[0].x} ${SVG_H} Z`;
-  const scActive = isSoundCloudActive();
+  const sourceName = currentTrack?.source === 'youtube' ? 'YouTube'
+    : currentTrack?.source === 'soundcloud' ? 'SoundCloud' : 'Stream ini';
 
   return (
     <>
@@ -83,12 +91,23 @@ export const EqualizerPopover: React.FC = () => {
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 12, scale: 0.96 }}
         transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-        className="glass-panel-strong fixed right-4 bottom-24 z-50 w-[340px] max-w-[calc(100vw-2rem)] rounded-[24px] p-5"
+        className="glass-panel-strong glass-scroll fixed right-4 bottom-[min(6rem,10vh)] z-50 max-h-[85dvh] w-[340px] overflow-y-auto max-w-[calc(100vw-2rem)] rounded-[24px] p-5"
       >
         <div className="mb-3.5 flex items-center justify-between">
-          <h3 className="text-[15px] font-bold text-white">Equalizer</h3>
+          <div>
+            <h3 className="text-[15px] font-bold text-white">Equalizer</h3>
+            <p className={`mt-0.5 text-[11px] ${eqAvailable && eqEnabled ? 'text-emerald-300' : 'text-white/70'}`}>
+              {eqAvailable ? (eqEnabled ? 'Aktif · ' + eqPreset : 'Nonaktif') : 'Tidak aktif di lagu ini'}
+            </p>
+          </div>
           <GlassToggle checked={eqEnabled} onChange={setEqEnabled} label="Toggle Equalizer" />
         </div>
+
+        {!eqAvailable && (
+          <p className="mb-3 rounded-xl bg-white/10 px-3 py-2 text-[11px] leading-relaxed text-white/85">
+            {sourceName} memutar audio di luar equalizer. Pengaturan ini berlaku untuk file lokal dan stream yang mendukung EQ.
+          </p>
+        )}
 
         {/* Preset pills */}
         <div className="mb-4 grid grid-cols-4 gap-2">
@@ -98,6 +117,7 @@ export const EqualizerPopover: React.FC = () => {
               <button
                 key={p.name}
                 type="button"
+                aria-pressed={active}
                 onClick={() => selectEqPreset(p.name)}
                 className={`h-8 cursor-pointer rounded-full text-xs font-medium transition ${
                   active
@@ -115,15 +135,17 @@ export const EqualizerPopover: React.FC = () => {
         <div className="relative select-none">
           <svg
             ref={svgRef}
+            preserveAspectRatio="none"
             viewBox={`0 0 ${SVG_W} ${SVG_H}`}
             className="h-[112px] w-full touch-none overflow-visible"
             onPointerMove={(e) => {
               if (draggingIdx.current !== null) updateFromClientY(e.clientY);
             }}
-            onPointerUp={() => {
+            onPointerUp={(event) => {
+              updateFromClientY(event.clientY);
               draggingIdx.current = null;
             }}
-            onPointerLeave={() => {
+            onPointerCancel={() => {
               draggingIdx.current = null;
             }}
           >
@@ -165,7 +187,21 @@ export const EqualizerPopover: React.FC = () => {
                 <circle
                   cx={pt.x}
                   cy={pt.y}
-                  r={15}
+                  role="slider"
+                  tabIndex={0}
+                  aria-label={EQ_LABELS[i]}
+                  aria-orientation="vertical"
+                  aria-valuemin={-12}
+                  aria-valuemax={12}
+                  aria-valuenow={eqEnabled ? eqGains[i] : 0}
+                  aria-valuetext={(eqEnabled ? eqGains[i] : 0) + ' dB'}
+                  onKeyDown={(e) => {
+                    if (!['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+                    e.preventDefault();
+                    const delta = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 0.5 : -0.5;
+                    setEqBand(i, e.key === 'Home' ? -12 : e.key === 'End' ? 12 : (eqEnabled ? eqGains[i] : 0) + delta);
+                  }}
+                  r={18}
                   fill="transparent"
                   className="cursor-ns-resize"
                   onPointerDown={(e) => {
@@ -216,11 +252,6 @@ export const EqualizerPopover: React.FC = () => {
           />
         </div>
 
-        {scActive && (
-          <p className="mt-2.5 text-[10.5px] leading-snug text-white/65">
-            Note: EQ &amp; crossfade apply to built-in, local, and direct-stream tracks. SoundCloud &amp; YouTube iframe audio is sandboxed by their official players.
-          </p>
-        )}
       </m.div>
     </>
   );

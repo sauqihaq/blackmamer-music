@@ -36,6 +36,7 @@ export const Sidebar: React.FC = () => {
     likedIds,
     tracks,
   } = usePlayer();
+  const activeIndex = NAV_ITEMS.findIndex(item => item.id === view);
   const visibleLikedCount = likedIds.filter((id) => tracks.some((t) => t.id === id)).length;
 
   if (sidebarCollapsed) {
@@ -131,7 +132,9 @@ export const Sidebar: React.FC = () => {
       </div>
 
       {/* Navigation: signature concave active white tab + directional frosted-silver pills */}
-      <nav className="flex flex-col gap-3 pl-3.5">
+      <nav className="relative flex flex-col gap-3 pl-3.5">
+        <span aria-hidden="true" className="nav-tab-active selection-light absolute inset-x-0 top-0 ml-3.5 h-11"
+          style={{ transform: `translateY(${Math.max(0, activeIndex) * 3.5}rem)`, opacity: activeIndex < 0 ? 0 : 1 }} />
         {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
           const active = view === id;
           return (
@@ -139,9 +142,10 @@ export const Sidebar: React.FC = () => {
               key={id}
               type="button"
               onClick={() => setView(id)}
-              className={`flex h-11 cursor-pointer items-center gap-3 px-4 text-left text-[14px] ${
+              aria-current={active ? 'page' : undefined}
+              className={`relative z-[3] flex h-11 cursor-pointer items-center gap-3 px-4 text-left text-[14px] ${
                 active
-                  ? 'nav-tab-active font-semibold'
+                  ? 'font-semibold text-[#090a0d]'
                   : 'glass-pill-dir mr-3.5 font-medium text-white/92 hover:text-white'
               }`}
             >

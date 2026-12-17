@@ -18,6 +18,7 @@ import { usePlayer } from '../context/PlayerContext';
 import { searchAudiusTracks } from '../providers/audius';
 import { searchMainstreamTracks } from '../providers/charts';
 import { isSubsonicConfigured, searchSubsonicSongs } from '../providers/subsonic';
+import { useCommunitySearch } from '../services/community';
 import { openExternalUrl } from '../services/platform';
 import type { SoundCloudSearchResult, Track, YouTubeSearchResult } from '../types/music';
 import { formatTime, isValidSoundCloudUrl, isValidYouTubeUrl } from '../utils/format';
@@ -79,6 +80,9 @@ export const SearchView: React.FC = () => {
   const isScUrl = isValidSoundCloudUrl(q);
   const isYtUrl = isValidYouTubeUrl(q);
   const isAnyUrl = isScUrl || isYtUrl;
+
+  const showCommunity = !isAnyUrl && (chip === 'All' || chip === 'SoundCloud');
+  const community = useCommunitySearch(showCommunity ? q : '');
 
   const hasYtApi =
     settings.youtube.enabled &&
@@ -477,6 +481,10 @@ export const SearchView: React.FC = () => {
         ) : null}
       </form>
 
+      {(!q || isScUrl) && (
+        <p className="text-xs text-white/75">Lagu SoundCloud publik yang kamu impor bisa dicari semua pengguna.</p>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
         {CHIPS.map((c) => (
           <GlassPillButton key={c} active={chip === c} onClick={() => setChip(c)}>
@@ -534,7 +542,32 @@ export const SearchView: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-5">
-          {/* Show YouTube first when searching (full track via official player) */}
+          {showCommunity && q.length >= 2 && (community?.items.length || chip === 'SoundCloud' || community?.error) ? (
+            <section aria-label="SoundCloud bersama">
+              <h2 className="text-glass-shadow mb-2.5 flex items-center gap-2 text-sm font-bold text-white">
+                <Cloud size={16} className="text-orange-300" /> SoundCloud bersama
+                {!community && <Loader2 size={13} className="animate-spin" />}
+              </h2>
+              <div className="glass-panel space-y-1 rounded-[24px] p-2">
+                {community?.items.map(item => (
+                  <button key={item.id} type="button" onClick={() => addSoundCloudResult(item, true)}
+                    className="flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-2 text-left hover:bg-white/10">
+                    <img src={item.cover} alt="" loading="lazy" className="h-11 w-11 rounded-xl object-cover" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold">{item.title}</span>
+                      <span className="block truncate text-xs text-white/75">{item.artist}</span>
+                    </span>
+                    <Play size={15} className="fill-current" />
+                  </button>
+                ))}
+                {!community?.items.length && (
+                  <p className="p-2 text-xs text-white/75">
+                    {community?.error ? 'Katalog bersama sedang tidak tersedia.' : community ? 'Belum ada lagu yang cocok di katalog bersama.' : 'Mencari lagu…'}
+                  </p>
+                )}
+              </div>
+            </section>
+          ) : null}
           {(chip === 'All' || chip === 'YouTube') && renderYouTubeSection()}
 
           {/* Mainstream Hits (iTunes ID / Deezer) */}
@@ -692,7 +725,7 @@ export const SearchView: React.FC = () => {
                 {!hasScApi || scNotConfigured ? (
                   <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
                     <p className="text-xs leading-relaxed text-white/80">
-                      Buka SoundCloud, salin link lagu/remix yang kamu mau, lalu klik <strong>Paste &amp; Play</strong> — 100% gratis tanpa API key.
+                      Belum ketemu? Tempel link lagu publik untuk menambahkannya ke katalog bersama.
                     </p>
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
                       <button
@@ -723,7 +756,7 @@ export const SearchView: React.FC = () => {
                   </p>
                 ) : (
                   <div className="space-y-1.5">
-                    {scResults.map((item) => (
+                    {scResults.filter(item => !community?.items.some(t => t.id === item.id)).map((item) => (
                       <button
                         key={item.id}
                         type="button"

@@ -1,4 +1,4 @@
-import React, { useCallback, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 
 interface CircleBtnProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
@@ -68,6 +68,7 @@ export const GlassPillButton: React.FC<GlassPillProps> = ({
 }) => (
   <button
     type="button"
+    aria-pressed={active}
     className={`inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium cursor-pointer transition ${
       active
         ? 'glass-white-btn font-semibold'
@@ -125,27 +126,39 @@ export const SpotlightTiltCard: React.FC<SpotlightTiltCardProps> = ({
 }) => {
   const ref = useRef<HTMLDivElement | null>(null);
 
+  const frame = useRef(0);
+  const pointer = useRef({ x: 0, y: 0 });
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+
   const handleMove = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
-      if (disabled) return;
-      const el = ref.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      el.style.setProperty('--mx', `${x}px`);
-      el.style.setProperty('--my', `${y}px`);
-      el.style.setProperty('--spot-opacity', '1');
-      if (tilt) {
-        const rx = ((y / rect.height) - 0.5) * -7;
-        const ry = ((x / rect.width) - 0.5) * 7;
-        el.style.transform = `perspective(720px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateZ(0)`;
-      }
+      if (disabled || window.matchMedia('(prefers-reduced-motion: reduce), (hover: none)').matches) return;
+      pointer.current.x = e.clientX;
+      pointer.current.y = e.clientY;
+      if (frame.current) return;
+      frame.current = requestAnimationFrame(() => {
+        frame.current = 0;
+        const el = ref.current;
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        const x = pointer.current.x - rect.left;
+        const y = pointer.current.y - rect.top;
+        el.style.setProperty('--mx', x + 'px');
+        el.style.setProperty('--my', y + 'px');
+        el.style.setProperty('--spot-opacity', '1');
+        if (tilt) {
+          const rx = ((y / rect.height) - 0.5) * -5;
+          const ry = ((x / rect.width) - 0.5) * 5;
+          el.style.transform = `perspective(720px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+        }
+      });
     },
     [tilt, disabled]
   );
 
   const handleLeave = useCallback(() => {
+    cancelAnimationFrame(frame.current);
+    frame.current = 0;
     const el = ref.current;
     if (!el) return;
     el.style.setProperty('--spot-opacity', '0');

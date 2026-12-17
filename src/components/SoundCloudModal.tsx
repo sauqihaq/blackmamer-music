@@ -78,7 +78,7 @@ export const SoundCloudModal: React.FC = () => {
             <div>
               <h3 className="text-base font-bold text-white">Putar dari Link</h3>
               <p className="text-[11px] text-white/70">
-                SoundCloud &amp; YouTube resmi — 100% gratis, tanpa API key
+                Lagu SoundCloud publik yang diimpor bisa dicari semua pengguna.
               </p>
             </div>
           </div>

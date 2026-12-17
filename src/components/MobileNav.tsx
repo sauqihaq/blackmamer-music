@@ -10,7 +10,7 @@ const MiniProgressLine: React.FC = () => {
   const pct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   return (
     <div className="mt-1 h-[3px] w-full overflow-hidden rounded-full bg-white/20">
-      <div className="h-full rounded-full bg-white" style={{ width: `${pct}%` }} />
+      <div className="h-full origin-left rounded-full bg-white transition-transform duration-150 ease-linear" style={{ transform: `scaleX(${pct / 100})` }} />
     </div>
   );
 };
@@ -100,6 +100,9 @@ export const MobileBottomNav: React.FC = () => {
 
       {/* Frosted capsule bottom tab bar */}
       <nav className="glass-panel-strong pointer-events-auto flex h-14 items-center justify-between rounded-full p-1.5">
+        <span aria-hidden="true" className="selection-light absolute inset-y-1.5 left-1.5 w-[calc((100%-0.75rem)/3)] rounded-full"
+          style={{ transform: `translateX(${view === 'home' ? 0 : view === 'search' ? 100 : 200}%)`,
+            opacity: ['home', 'search', 'library', 'liked', 'playlist'].includes(view) ? 1 : 0 }} />
         {TABS.map(({ id, label, icon: Icon }) => {
           const active = view === id || (id === 'library' && (view === 'liked' || view === 'playlist'));
           return (
@@ -107,12 +110,14 @@ export const MobileBottomNav: React.FC = () => {
               key={id}
               type="button"
               onClick={() => setView(id)}
-              className={`flex h-full cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-xs font-semibold transition-all ${
-                active ? 'glass-white-btn flex-1 max-w-[140px] text-[#090a0d]' : 'flex-1 text-white/80'
+              aria-label={label}
+              aria-current={active ? 'page' : undefined}
+              className={`relative flex h-full min-w-0 cursor-pointer items-center justify-center gap-2 rounded-full px-2 text-xs font-semibold transition-colors ${
+                active ? 'flex-1 text-[#090a0d]' : 'flex-1 text-white/80'
               }`}
             >
               <Icon size={17} fill={active && id === 'home' ? '#090a0d' : 'none'} />
-              {active && <span>{label}</span>}
+              {active && <span className="pane-enter">{label}</span>}
             </button>
           );
         })}

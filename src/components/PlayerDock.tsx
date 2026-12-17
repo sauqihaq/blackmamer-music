@@ -14,7 +14,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { usePlaybackTime, usePlayer } from '../context/PlayerContext';
+import { useVolume, usePlaybackTime, usePlayer } from '../context/PlayerContext';
 import { formatTime } from '../utils/format';
 import { GlassCircleButton } from './GlassButton';
 import { HeartBurstButton } from './HeartBurstButton';
@@ -58,10 +58,6 @@ export const PlayerDock: React.FC = () => {
     toggleShuffle,
     repeat,
     cycleRepeat,
-    volume,
-    muted,
-    setVolume,
-    toggleMute,
     isLiked,
     toggleLike,
     eqOpen,
@@ -69,6 +65,7 @@ export const PlayerDock: React.FC = () => {
     setImmersive,
   } = usePlayer();
 
+  const { volume, muted, setVolume, toggleMute } = useVolume();
   if (!currentTrack) return null;
 
   const effVol = muted ? 0 : volume;
