@@ -27,8 +27,8 @@ import { parseAudioTags } from '../providers/id3';
 import { fetchSubsonicSongs, isSubsonicConfigured } from '../providers/subsonic';
 import { fetchRemoteCatalog } from '../services/catalogLoader';
 import { fetchSyncedLyrics } from '../services/lrclib';
-import { isTauri, listenDesktopEvents, scanNativeMusicFolder } from '../services/platform';
-import { parseIncomingShare } from '../services/share';
+import { isTauri, listenDeepLinks, listenDesktopEvents, scanNativeMusicFolder } from '../services/platform';
+import { parseIncomingShare, parseIncomingShareUrl, type IncomingSharePayload } from '../services/share';
 import { DEFAULT_SETTINGS, loadPersistedState, savePersistedState } from '../services/storage';
 import { checkForUpdates } from '../services/updater';
 import type {
@@ -463,29 +463,18 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, [refreshCharts, refreshRemoteCatalog, refreshSubsonic, settings.autoCheckUpdates]);
 
-  // Open shared track deep-links (/s?... -> /?share=1&...) without auto-playing unmuted audio
-  const shareHandledRef = useRef(false);
-  useEffect(() => {
-    if (shareHandledRef.current || typeof window === 'undefined') return;
-    const payload = parseIncomingShare(window.location.search);
-    if (!payload) return;
-    shareHandledRef.current = true;
-    hasIncomingShareRef.current = true;
-    try {
-      window.history.replaceState({}, '', '/');
-    } catch {
-      // Ignore restricted history contexts
-    }
+  // Open shared track deep-links from browser (/s?... -> /?share=1&...) or Tauri (blackmamer://open?...)
+  const openSharedPayload = useCallback(
+    async (payload: IncomingSharePayload, autoplay: boolean) => {
+      hasIncomingShareRef.current = true;
+      const stageTrack = (track: Track) => {
+        setSessionTracks((prev) => [track, ...prev.filter((t) => t.id !== track.id)].slice(0, 120));
+        setCurrentTrackId(track.id);
+        setQueue((prev) => [track.id, ...prev.filter((id) => id !== track.id)]);
+        void engineRef.current?.loadTrack(track, autoplay, 0, false);
+        showToast(autoplay ? `Memutar: ${track.title}` : `Lagu dibagikan: ${track.title} — tekan Play`);
+      };
 
-    const stageTrack = (track: Track) => {
-      setSessionTracks((prev) => [track, ...prev.filter((t) => t.id !== track.id)].slice(0, 120));
-      setCurrentTrackId(track.id);
-      setQueue((prev) => [track.id, ...prev.filter((id) => id !== track.id)]);
-      void engineRef.current?.loadTrack(track, false, 0, false);
-      showToast(`Lagu dibagikan: ${track.title} — tekan Play`);
-    };
-
-    void (async () => {
       try {
         if (payload.kind === 'youtube' && payload.y) {
           const track = await resolveYouTubeUrl(
@@ -551,8 +540,37 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       } catch {
         showToast('Gagal memuat lagu dari link bagikan.', 'error');
       }
-    })();
-  }, [showToast]);
+    },
+    [showToast]
+  );
+
+  const shareHandledRef = useRef(false);
+  useEffect(() => {
+    if (shareHandledRef.current || typeof window === 'undefined') return;
+    const payload = parseIncomingShare(window.location.search);
+    if (!payload) return;
+    shareHandledRef.current = true;
+    try {
+      window.history.replaceState({}, '', '/');
+    } catch {
+      // Ignore restricted history contexts
+    }
+    void openSharedPayload(payload, false);
+  }, [openSharedPayload]);
+
+  // Native Tauri v2 deep-link listener (.exe / .apk / .ipa)
+  useEffect(() => {
+    let cleanup = () => {};
+    void listenDeepLinks((rawUrl) => {
+      const payload = parseIncomingShareUrl(rawUrl);
+      if (payload) {
+        void openSharedPayload(payload, true);
+      }
+    }).then((fn) => {
+      cleanup = fn;
+    });
+    return () => cleanup();
+  }, [openSharedPayload]);
 
   // Audion-style automatic LRCLIB synced lyrics lookup whenever a real track loads
   const lyricsFetchedRef = useRef<Set<string>>(new Set());

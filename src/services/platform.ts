@@ -127,3 +127,47 @@ export async function scanNativeMusicFolder(
     return [];
   }
 }
+
+/**
+ * Listens for native Tauri v2 deep links (blackmamer://open?...) across
+ * Windows (.exe), macOS, Linux, Android (.apk), and iOS (.ipa), including the
+ * initial URL when the app was cold-started from a shared link.
+ */
+export async function listenDeepLinks(
+  onUrl: (url: string) => void
+): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  let disposed = false;
+  let unlisten: (() => void) | null = null;
+  let lastHandled = '';
+  let lastHandledAt = 0;
+
+  const dispatch = (urls: string[] | null | undefined) => {
+    if (disposed || !Array.isArray(urls)) return;
+    for (const raw of urls) {
+      if (typeof raw !== 'string') continue;
+      const clean = raw.trim();
+      if (!clean) continue;
+      const now = Date.now();
+      if (clean === lastHandled && now - lastHandledAt < 1500) continue;
+      lastHandled = clean;
+      lastHandledAt = now;
+      onUrl(clean);
+      break;
+    }
+  };
+
+  try {
+    const { getCurrent, onOpenUrl } = await import('@tauri-apps/plugin-deep-link');
+    const initial = await getCurrent();
+    dispatch(initial);
+    unlisten = await onOpenUrl((urls) => dispatch(urls));
+  } catch {
+    // Ignore outside Tauri or if plugin unavailable
+  }
+
+  return () => {
+    disposed = true;
+    unlisten?.();
+  };
+}

@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ANDROID_PACKAGE,
+  APP_SCHEME,
+  DOWNLOAD_URL,
   PUBLIC_ORIGIN,
   buildOgHtml,
   canonicalSoundCloudPath,
@@ -47,13 +50,23 @@ test('resolveShareTarget fetches YouTube oEmbed and builds safe canonical/redire
   });
   assert.equal(meta.canonicalUrl, `${PUBLIC_ORIGIN}/s?y=dQw4w9WgXcQ`);
   assert.equal(meta.redirectPath, '/?share=1&y=dQw4w9WgXcQ');
+  assert.equal(meta.appUrl, `${APP_SCHEME}://open?share=1&y=dQw4w9WgXcQ`);
+  assert.equal(
+    meta.intentUrl,
+    `intent://open?share=1&y=dQw4w9WgXcQ#Intent;scheme=${APP_SCHEME};package=${ANDROID_PACKAGE};S.browser_fallback_url=${encodeURIComponent(DOWNLOAD_URL)};end`
+  );
+  assert.equal(meta.downloadUrl, DOWNLOAD_URL);
+  assert.equal(meta.hasTrack, true);
   assert.equal(meta.cover, 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
 
   const html = buildOgHtml(meta);
-  assert.equal(html.includes('<script>'), true); // only the redirect script tag
+  assert.equal(html.includes('<script>'), true);
   assert.equal(html.includes('Test Song <script>'), false);
   assert.equal(html.includes(escapeHtml('Test Song <script>')), true);
   assert.equal(html.includes('twitter:card" content="summary_large_image"'), true);
+  assert.equal(html.includes('href="blackmamer://open?share=1&amp;y=dQw4w9WgXcQ"'), true);
+  assert.equal(html.includes(`href="${DOWNLOAD_URL}"`), true);
+  assert.equal(html.includes('href="/?share=1&amp;y=dQw4w9WgXcQ"'), true);
 });
 
 test('resolveShareTarget strips disallowed cover hosts on generic share links', async () => {

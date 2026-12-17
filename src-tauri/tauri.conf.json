@@ -76,6 +76,21 @@
     }
   },
   "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "blackmamer"
+        ]
+      },
+      "mobile": [
+        {
+          "scheme": [
+            "blackmamer"
+          ],
+          "host": "open"
+        }
+      ]
+    },
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY3QUE0QkZBRDY4MEVCRjAKUldUdzY0RFcra3VxWi9OOWhxTEhvWGM4Sm5iYkl3ajFmTk43NHlqWll3QzZ3VktvK0FlbkZkNkgK",
       "endpoints": [

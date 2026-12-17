@@ -10,6 +10,9 @@
  */
 
 export const PUBLIC_ORIGIN = 'https://blackmamer-music.vercel.app';
+export const DOWNLOAD_URL = `${PUBLIC_ORIGIN}/download`;
+export const APP_SCHEME = 'blackmamer';
+export const ANDROID_PACKAGE = 'com.blackmamer.music';
 const FALLBACK_IMAGE = `${PUBLIC_ORIGIN}/icons/icon-512.png`;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
@@ -62,6 +65,19 @@ function cleanText(raw, max) {
     .slice(0, max);
 }
 
+function buildTargetUrls(params, canonicalUrl) {
+  const qs = params.toString();
+  const suffix = qs ? `?${qs}` : '';
+  return {
+    canonicalUrl,
+    hasTrack: Boolean(qs),
+    redirectPath: qs ? `/?${qs}` : '/',
+    appUrl: qs ? `${APP_SCHEME}://open${suffix}` : `${APP_SCHEME}://open`,
+    intentUrl: `intent://open${suffix}#Intent;scheme=${APP_SCHEME};package=${ANDROID_PACKAGE};S.browser_fallback_url=${encodeURIComponent(DOWNLOAD_URL)};end`,
+    downloadUrl: DOWNLOAD_URL,
+  };
+}
+
 export async function resolveShareTarget(query, request = fetch) {
   const y = cleanText(query?.y, 16);
   const sc = canonicalSoundCloudPath(query?.sc);
@@ -95,8 +111,7 @@ export async function resolveShareTarget(query, request = fetch) {
       title,
       artist,
       cover,
-      canonicalUrl: `${PUBLIC_ORIGIN}/s?y=${encodeURIComponent(y)}`,
-      redirectPath: `/?${redirectParams.toString()}`,
+      ...buildTargetUrls(redirectParams, `${PUBLIC_ORIGIN}/s?y=${encodeURIComponent(y)}`),
     };
   }
 
@@ -131,8 +146,7 @@ export async function resolveShareTarget(query, request = fetch) {
       title,
       artist,
       cover,
-      canonicalUrl: `${PUBLIC_ORIGIN}/s?sc=${encodeURIComponent(sc).replace(/%2F/gi, '/')}`,
-      redirectPath: `/?${redirectParams.toString()}`,
+      ...buildTargetUrls(redirectParams, `${PUBLIC_ORIGIN}/s?sc=${encodeURIComponent(sc).replace(/%2F/gi, '/')}`),
     };
   }
 
@@ -165,8 +179,7 @@ export async function resolveShareTarget(query, request = fetch) {
       title,
       artist,
       cover,
-      canonicalUrl: `${PUBLIC_ORIGIN}/s?au=${encodeURIComponent(au)}`,
-      redirectPath: `/?${redirectParams.toString()}`,
+      ...buildTargetUrls(redirectParams, `${PUBLIC_ORIGIN}/s?au=${encodeURIComponent(au)}`),
     };
   }
 
@@ -183,8 +196,7 @@ export async function resolveShareTarget(query, request = fetch) {
       title: fallbackTitle,
       artist,
       cover,
-      canonicalUrl: `${PUBLIC_ORIGIN}/s?${canonParams.toString()}`,
-      redirectPath: `/?${redirectParams.toString()}`,
+      ...buildTargetUrls(redirectParams, `${PUBLIC_ORIGIN}/s?${canonParams.toString()}`),
     };
   }
 
@@ -192,9 +204,17 @@ export async function resolveShareTarget(query, request = fetch) {
     title: 'Blackmamer Music',
     artist: '',
     cover: FALLBACK_IMAGE,
+    hasTrack: false,
     canonicalUrl: PUBLIC_ORIGIN,
     redirectPath: '/',
+    appUrl: `${APP_SCHEME}://open`,
+    intentUrl: `intent://open#Intent;scheme=${APP_SCHEME};package=${ANDROID_PACKAGE};S.browser_fallback_url=${encodeURIComponent(DOWNLOAD_URL)};end`,
+    downloadUrl: DOWNLOAD_URL,
   };
+}
+
+function safeJsonForScript(value) {
+  return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
 }
 
 export function buildOgHtml(meta) {
@@ -202,8 +222,41 @@ export function buildOgHtml(meta) {
   const description = meta.artist
     ? `Dengarkan "${meta.title}" oleh ${meta.artist} di Blackmamer Music.`
     : 'Lightweight spatial glass music player across Web, Windows, Android, and iOS.';
-  const safeRedirect = typeof meta.redirectPath === 'string' && meta.redirectPath.startsWith('/') ? meta.redirectPath : '/';
-  const scriptTarget = JSON.stringify(safeRedirect).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+  const safeWebPath = typeof meta.redirectPath === 'string' && meta.redirectPath.startsWith('/') ? meta.redirectPath : '/';
+  const safeAppUrl = typeof meta.appUrl === 'string' && meta.appUrl.startsWith(`${APP_SCHEME}://`) ? meta.appUrl : `${APP_SCHEME}://open`;
+  const safeIntentUrl = typeof meta.intentUrl === 'string' && meta.intentUrl.startsWith('intent://') ? meta.intentUrl : safeAppUrl;
+  const safeDownloadUrl = typeof meta.downloadUrl === 'string' && meta.downloadUrl.startsWith(PUBLIC_ORIGIN) ? meta.downloadUrl : DOWNLOAD_URL;
+  const shouldOpenApp = Boolean(meta.hasTrack);
+  const isYtLetterbox = /ytimg\.com\/vi\/[^/]+\/(?:hqdefault|sddefault)\.jpg/i.test(meta.cover || '');
+
+  const launchScript = shouldOpenApp
+    ? `(function(){
+      var appUrl=${safeJsonForScript(safeAppUrl)};
+      var intentUrl=${safeJsonForScript(safeIntentUrl)};
+      var downloadUrl=${safeJsonForScript(safeDownloadUrl)};
+      var ua=navigator.userAgent||'';
+      var isAndroid=/Android/i.test(ua);
+      var isFirefox=/Firefox|FxiOS/i.test(ua);
+      var isIOS=/iPhone|iPad|iPod/i.test(ua);
+      var left=false;
+      var timer=0;
+      function markLeft(){left=true;if(timer)clearTimeout(timer);}
+      document.addEventListener('visibilitychange',function(){if(document.hidden)markLeft();});
+      window.addEventListener('pagehide',markLeft);
+      window.addEventListener('blur',markLeft);
+      var openBtn=document.getElementById('open-app');
+      if(openBtn&&isAndroid&&!isFirefox)openBtn.href=intentUrl;
+      var target=(isAndroid&&!isFirefox)?intentUrl:appUrl;
+      timer=setTimeout(function(){
+        if(!left&&!document.hidden){
+          var st=document.getElementById('status');
+          if(st)st.textContent='Aplikasi belum terdeteksi — mengalihkan ke halaman download...';
+          window.location.replace(downloadUrl);
+        }
+      },isAndroid?2200:(isIOS?1800:1600));
+      try{window.location.href=target;}catch(_e){}
+    })();`
+    : `window.location.replace(${safeJsonForScript(safeWebPath)});`;
 
   return `<!doctype html>
 <html lang="id">
@@ -224,22 +277,43 @@ export function buildOgHtml(meta) {
   <meta name="twitter:description" content="${escapeHtml(description)}" />
   <meta name="twitter:image" content="${escapeHtml(meta.cover)}" />
   <style>
-    body{margin:0;min-height:100vh;display:grid;place-items:center;background:#050608;color:#fff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;text-align:center;padding:24px}
-    .card{max-width:340px;padding:24px;border-radius:28px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(20px)}
-    img{width:220px;height:220px;object-fit:cover;border-radius:18px;border:1px solid rgba(255,255,255,.22)}
-    h1{font-size:18px;margin:16px 0 4px;line-height:1.3}
-    p{font-size:13px;color:rgba(255,255,255,.72);margin:0 0 18px}
-    a{display:inline-block;padding:11px 22px;border-radius:999px;background:#fff;color:#08090c;font-weight:700;font-size:13px;text-decoration:none}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#050608;color:#fff;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;text-align:center;padding:24px;overflow:hidden}
+    .bg{position:fixed;inset:0;background:radial-gradient(circle at 50% 25%,rgba(255,255,255,.14),transparent 58%),url('/brand/vinyl-bg-blur.webp') center/cover no-repeat;filter:brightness(.55) saturate(1.1);transform:scale(1.06);z-index:0}
+    .card{position:relative;z-index:1;width:100%;max-width:348px;padding:22px;border-radius:28px;background:linear-gradient(135deg,rgba(255,255,255,.18),rgba(14,16,22,.56) 45%,rgba(8,10,14,.72));border:1px solid rgba(255,255,255,.32);box-shadow:0 24px 64px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.4);backdrop-filter:blur(22px)}
+    .art{width:236px;height:236px;margin:0 auto;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.26);background:#0c0e14;box-shadow:0 14px 34px rgba(0,0,0,.48)}
+    .art img{width:100%;height:100%;object-fit:cover;display:block${isYtLetterbox ? ';transform:scale(1.35)' : ''}}
+    h1{font-size:18px;font-weight:700;margin:16px 0 4px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .artist{font-size:13px;color:rgba(255,255,255,.72);margin:0}
+    #status{font-size:11.5px;color:rgba(255,255,255,.7);margin:14px 0 14px}
+    .actions{display:flex;flex-direction:column;gap:9px}
+    .btn{display:inline-flex;align-items:center;justify-content:center;height:42px;padding:0 20px;border-radius:999px;font-weight:700;font-size:13px;text-decoration:none;transition:transform .12s ease,opacity .12s ease}
+    .btn:active{transform:scale(.97)}
+    .btn-primary{background:#fff;color:#08090c;box-shadow:0 8px 20px rgba(0,0,0,.35)}
+    .btn-glass{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.28)}
+    .btn-link{color:rgba(255,255,255,.7);font-size:12px;font-weight:600;text-decoration:underline;margin-top:4px}
+    .brand{display:inline-flex;align-items:center;gap:7px;margin-top:16px;padding-top:12px;border-top:1px solid rgba(255,255,255,.14);width:100%;justify-content:center;font-size:11.5px;font-weight:600;color:rgba(255,255,255,.8)}
+    .brand img{width:20px;height:20px;border-radius:6px;border:1px solid rgba(255,255,255,.3)}
   </style>
-  <script>window.location.replace(${scriptTarget});</script>
 </head>
 <body>
-  <div class="card">
-    <img src="${escapeHtml(meta.cover)}" alt="${escapeHtml(meta.title)}" />
+  <div class="bg" aria-hidden="true"></div>
+  <main class="card">
+    <div class="art"><img src="${escapeHtml(meta.cover)}" alt="${escapeHtml(meta.title)}" /></div>
     <h1>${escapeHtml(meta.title)}</h1>
-    <p>${escapeHtml(meta.artist || 'Blackmamer Music')}</p>
-    <a href="${escapeHtml(safeRedirect)}">Buka di Blackmamer Music</a>
-  </div>
+    <p class="artist">${escapeHtml(meta.artist || 'Blackmamer Music')}</p>
+    <p id="status">${shouldOpenApp ? 'Membuka aplikasi Blackmamer Music…' : 'Mengalihkan…'}</p>
+    <div class="actions">
+      <a id="open-app" class="btn btn-primary" href="${escapeHtml(safeAppUrl)}">Buka di Aplikasi</a>
+      <a class="btn btn-glass" href="${escapeHtml(safeDownloadUrl)}">Download Aplikasi</a>
+      <a class="btn-link" href="${escapeHtml(safeWebPath)}">atau dengarkan di Web Player</a>
+    </div>
+    <div class="brand">
+      <img src="/brand/blackmamer-mark.webp" alt="" />
+      <span>Blackmamer Music</span>
+    </div>
+  </main>
+  <script>${launchScript}</script>
 </body>
 </html>`;
 }

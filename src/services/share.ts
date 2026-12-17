@@ -115,11 +115,7 @@ export function buildShareCaption(track: Track, shareUrl: string | null): string
   return shareUrl ? `${base}\n${shareUrl}` : base;
 }
 
-export function parseIncomingShare(search: string): IncomingSharePayload | null {
-  if (!search || !search.includes('share=1')) return null;
-  const params = new URLSearchParams(search);
-  if (params.get('share') !== '1') return null;
-
+function parseShareParams(params: URLSearchParams): IncomingSharePayload | null {
   const y = (params.get('y') || '').trim();
   if (/^[a-zA-Z0-9_-]{11}$/.test(y)) {
     return {
@@ -152,6 +148,34 @@ export function parseIncomingShare(search: string): IncomingSharePayload | null 
     };
   }
 
+  return null;
+}
+
+export function parseIncomingShare(search: string): IncomingSharePayload | null {
+  if (!search || !search.includes('share=1')) return null;
+  const params = new URLSearchParams(search);
+  if (params.get('share') !== '1') return null;
+  return parseShareParams(params);
+}
+
+/**
+ * Parses a native Tauri deep link (blackmamer://open?...) or HTTPS share URL
+ * (https://blackmamer-music.vercel.app/s?...) into a validated share payload.
+ */
+export function parseIncomingShareUrl(rawUrl: string): IncomingSharePayload | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  try {
+    const u = new URL(rawUrl.trim());
+    if (u.protocol === 'blackmamer:') {
+      return parseShareParams(u.searchParams);
+    }
+    if (u.protocol === 'https:' && u.hostname === 'blackmamer-music.vercel.app') {
+      if (u.pathname === '/s') return parseShareParams(u.searchParams);
+      if (u.searchParams.get('share') === '1') return parseShareParams(u.searchParams);
+    }
+  } catch {
+    return null;
+  }
   return null;
 }
 

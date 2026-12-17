@@ -7,8 +7,7 @@ import {
   Link2,
   Loader2,
   MessageCircle,
-  MoreHorizontal,
-  Share2,
+  Send,
   X,
 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
@@ -215,7 +214,7 @@ export const ShareModal: React.FC = () => {
             text: caption,
           });
           if (shareUrl) {
-            showToast('Link ikut disalin — tinggal tempel stiker Link di IG Story!');
+            showToast('Link ikut disalin! Di IG Story, tap Stiker → Link → Tempel.');
           }
           return;
         } catch (err) {
@@ -227,7 +226,7 @@ export const ShareModal: React.FC = () => {
       triggerBlobDownload(blob, filename);
       showToast(
         shareUrl
-          ? 'Kartu PNG tersimpan & link disalin — tinggal upload ke IG Story!'
+          ? 'Kartu Story tersimpan & link disalin! Di IG Story, tambah Stiker → Link → Tempel.'
           : 'Kartu PNG tersimpan — tinggal upload ke IG Story!'
       );
     } catch (err) {
@@ -248,21 +247,31 @@ export const ShareModal: React.FC = () => {
     void openExternalUrl(`https://twitter.com/intent/tweet?${params.toString()}`);
   };
 
-  const handleMore = async () => {
+  const handleShareLink = async () => {
+    if (!shareUrl) {
+      showToast('Lagu lokal/privat tidak punya link publik — bagikan sebagai PNG.', 'error');
+      return;
+    }
     if (typeof navigator.share === 'function') {
       try {
         await navigator.share({
           title: `${shareTrack.title} — ${shareTrack.artist}`,
-          text: `Lagi dengerin "${shareTrack.title}" — ${shareTrack.artist}`,
-          ...(shareUrl ? { url: shareUrl } : {}),
+          text: `Lagi dengerin "${shareTrack.title}" — ${shareTrack.artist} di Blackmamer Music`,
+          url: shareUrl,
         });
         return;
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') return;
       }
     }
-    const ok = await copyTextSafe(caption);
-    showToast(ok ? 'Teks & link lagu disalin!' : 'Gagal menyalin.', ok ? 'info' : 'error');
+    const ok = await copyTextSafe(shareUrl);
+    if (ok) {
+      setCopied(true);
+      showToast('Link lagu disalin — tempel di IG DM, bio, atau Stiker Link!');
+      window.setTimeout(() => setCopied(false), 2000);
+    } else {
+      showToast('Gagal menyalin link.', 'error');
+    }
   };
 
   return (
@@ -322,8 +331,8 @@ export const ShareModal: React.FC = () => {
             style={getPreviewBackdropStyle(theme, accent)}
             className={`relative flex flex-col items-center justify-center overflow-hidden rounded-[26px] border border-white/20 shadow-[0_20px_60px_rgba(0,0,0,0.65)] transition-all duration-300 ${
               isStory
-                ? 'aspect-[9/16] h-[56dvh] max-h-[470px] max-w-full'
-                : 'aspect-square w-full max-h-[42dvh] max-w-[330px] sm:max-h-[340px]'
+                ? 'aspect-[9/16] h-[50dvh] max-h-[440px] max-w-full'
+                : 'aspect-square w-full max-h-[38dvh] max-w-[320px] sm:max-h-[330px]'
             }`}
           >
             {/* Dynamic image backdrops for Blur & Vinyl themes */}
@@ -474,7 +483,26 @@ export const ShareModal: React.FC = () => {
 
         {/* Bottom Glass Share Sheet (Spotify-style circular actions) */}
         <div className="pb-safe shrink-0 rounded-t-[26px] border-t border-white/18 bg-black/55 px-4 pt-3 pb-4 backdrop-blur-2xl sm:rounded-t-none">
-          <div className="mx-auto mb-3.5 h-1 w-9 rounded-full bg-white/25 sm:hidden" />
+          <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-white/25 sm:hidden" />
+
+          {/* Visible clickable-link bar */}
+          {shareUrl && (
+            <button
+              type="button"
+              onClick={() => void handleCopyLink()}
+              className="mb-3 flex w-full cursor-pointer items-center gap-2 rounded-full border border-white/20 bg-white/8 px-3.5 py-1.5 text-left transition hover:bg-white/14"
+              title="Salin link lagu"
+            >
+              <Link2 size={12} className="shrink-0 text-white/75" />
+              <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-white/85">
+                {shareUrl.replace(/^https?:\/\//, '')}
+              </span>
+              <span className="shrink-0 text-[10.5px] font-bold text-white">
+                {copied ? 'Tersalin ✓' : 'Salin'}
+              </span>
+            </button>
+          )}
+
           <div className="grid grid-cols-6 gap-1.5 text-center">
             <button
               type="button"
@@ -492,6 +520,18 @@ export const ShareModal: React.FC = () => {
 
             <button
               type="button"
+              onClick={() => void handleShareLink()}
+              disabled={isLocalOnly}
+              className="group flex cursor-pointer flex-col items-center gap-1.5 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <span className="glass-circle flex h-11 w-11 items-center justify-center rounded-full bg-white/18 text-white transition group-hover:scale-105">
+                <Send size={17} />
+              </span>
+              <span className="text-[10px] font-medium text-white/85">Kirim Link</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => void handleShareStory()}
               disabled={busy !== null}
               className="group flex cursor-pointer flex-col items-center gap-1.5 disabled:opacity-60"
@@ -499,7 +539,7 @@ export const ShareModal: React.FC = () => {
               <span className="flex h-11 w-11 items-center justify-center rounded-full border border-white/30 bg-[radial-gradient(circle_at_30%_107%,#fdf497_0%,#fd5949_45%,#d6249f_65%,#285AEB_90%)] text-white shadow-[0_6px_18px_rgba(214,36,159,0.35)] transition group-hover:scale-105">
                 {busy === 'story' ? <Loader2 size={17} className="animate-spin" /> : <Instagram size={18} />}
               </span>
-              <span className="text-[10px] font-medium text-white/85">Stories</span>
+              <span className="text-[10px] font-medium text-white/85">IG Story</span>
             </button>
 
             <button
@@ -537,24 +577,9 @@ export const ShareModal: React.FC = () => {
               </span>
               <span className="text-[10px] font-medium text-white/85">X</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => void handleMore()}
-              className="group flex cursor-pointer flex-col items-center gap-1.5"
-            >
-              <span className="glass-circle flex h-11 w-11 items-center justify-center rounded-full text-white transition group-hover:scale-105">
-                {typeof navigator !== 'undefined' && typeof navigator.share === 'function' ? (
-                  <Share2 size={17} />
-                ) : (
-                  <MoreHorizontal size={18} />
-                )}
-              </span>
-              <span className="text-[10px] font-medium text-white/85">Lainnya</span>
-            </button>
           </div>
-          <p className="mt-3 text-center text-[10.5px] text-white/55">
-            Klik <strong>Stories</strong> untuk share/unduh kartu HD {isStory ? '1080×1920' : '1080×1080'} &amp; salin link otomatis.
+          <p className="mt-2.5 text-center text-[10px] leading-snug text-white/60">
+            Link otomatis membuka app <strong>(.exe / .apk / .ipa)</strong> atau ke <strong>/download</strong> jika belum terpasang. Di <strong>IG Story</strong>, tambah <strong>Stiker → Link → Tempel</strong> agar bisa diklik.
           </p>
         </div>
       </m.div>
