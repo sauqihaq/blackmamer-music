@@ -7,6 +7,7 @@ import {
   PlaySquare,
   Repeat,
   Repeat1,
+  Share2,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -63,6 +64,7 @@ export const PlayerDock: React.FC = () => {
     eqOpen,
     setEqOpen,
     setImmersive,
+    setShareTrack,
   } = usePlayer();
 
   const { volume, muted, setVolume, toggleMute } = useVolume();
@@ -155,8 +157,15 @@ export const PlayerDock: React.FC = () => {
         <DockSeekBar />
       </div>
 
-      {/* Right: EQ, Volume, Fullscreen */}
-      <div className="flex w-[180px] items-center justify-end gap-2 lg:w-[250px]">
+      {/* Right: Share, EQ, Volume, Fullscreen */}
+      <div className="flex w-[210px] items-center justify-end gap-2 lg:w-[270px]">
+        <GlassCircleButton
+          size="sm"
+          label="Bagikan lagu"
+          onClick={() => setShareTrack(currentTrack)}
+        >
+          <Share2 size={14} />
+        </GlassCircleButton>
         <GlassCircleButton
           size="sm"
           active={eqOpen}

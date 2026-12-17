@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { ArrowDown, ArrowUp, Cloud, Maximize2, PlaySquare, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Cloud, Maximize2, PlaySquare, Share2, X } from 'lucide-react';
 import { useLyricIndex, usePlayer } from '../context/PlayerContext';
 import { formatTime } from '../utils/format';
 import { GlassCircleButton } from './GlassButton';
@@ -79,6 +79,7 @@ export const RightDrawer: React.FC = () => {
     removeFromQueue,
     setImmersive,
     openSoundCloudForTrack,
+    setShareTrack,
   } = usePlayer();
 
   if (!rightOpen || !currentTrack) return null;
@@ -120,7 +121,14 @@ export const RightDrawer: React.FC = () => {
               alt={currentTrack.title}
               className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
             />
-            <div className="absolute right-2.5 bottom-2.5 opacity-0 transition group-hover:opacity-100">
+            <div className="absolute right-2.5 bottom-2.5 flex items-center gap-1.5 opacity-0 transition group-hover:opacity-100">
+              <GlassCircleButton
+                size="sm"
+                label="Bagikan lagu"
+                onClick={() => setShareTrack(currentTrack)}
+              >
+                <Share2 size={13} />
+              </GlassCircleButton>
               <GlassCircleButton
                 size="sm"
                 label="Open Full-Screen"

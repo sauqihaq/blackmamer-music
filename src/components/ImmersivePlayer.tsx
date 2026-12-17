@@ -11,6 +11,7 @@ import {
   PlaySquare,
   Repeat,
   Repeat1,
+  Share2,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -125,6 +126,7 @@ export const ImmersivePlayer: React.FC = () => {
     setEqOpen,
     setRightOpen,
     setRightTab,
+    setShareTrack,
   } = usePlayer();
   const [mobileLyrics, setMobileLyrics] = useState(false);
 
@@ -274,6 +276,13 @@ export const ImmersivePlayer: React.FC = () => {
                 onToggle={() => toggleLike(currentTrack.id)}
                 size="md"
               />
+              <GlassCircleButton
+                size="md"
+                label="Bagikan lagu"
+                onClick={() => setShareTrack(currentTrack)}
+              >
+                <Share2 size={15} />
+              </GlassCircleButton>
             </div>
 
             <div className="flex items-center gap-3">
@@ -440,9 +449,18 @@ export const ImmersivePlayer: React.FC = () => {
                 >
                   <MessageSquareQuote size={14} /> Lyrics
                 </button>
-                <GlassCircleButton size="md" active={eqOpen} label="Equalizer" onClick={() => setEqOpen(!eqOpen)}>
-                  <SlidersHorizontal size={15} />
-                </GlassCircleButton>
+                <div className="flex items-center gap-2">
+                  <GlassCircleButton
+                    size="md"
+                    label="Bagikan lagu"
+                    onClick={() => setShareTrack(currentTrack)}
+                  >
+                    <Share2 size={15} />
+                  </GlassCircleButton>
+                  <GlassCircleButton size="md" active={eqOpen} label="Equalizer" onClick={() => setEqOpen(!eqOpen)}>
+                    <SlidersHorizontal size={15} />
+                  </GlassCircleButton>
+                </div>
               </div>
             </div>
           </div>

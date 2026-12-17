@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Cloud, HardDrive, ListPlus, Pause, Play, PlaySquare, Plus, Radio, Server, Trash2 } from 'lucide-react';
+import { Cloud, HardDrive, ListPlus, Pause, Play, PlaySquare, Plus, Radio, Server, Share2, Trash2 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import type { Track } from '../types/music';
 import { formatTime } from '../utils/format';
@@ -24,6 +24,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({ track, index, queueIds, onRe
     playlists,
     addTrackToPlaylist,
     openSoundCloudForTrack,
+    setShareTrack,
   } = usePlayer();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -122,6 +123,17 @@ export const TrackRow: React.FC<TrackRowProps> = ({ track, index, queueIds, onRe
           onToggle={() => toggleLike(track.id)}
           size="xs"
         />
+        <button
+          type="button"
+          title="Bagikan lagu"
+          onClick={(e) => {
+            e.stopPropagation();
+            setShareTrack(track);
+          }}
+          className="hidden h-6 w-6 cursor-pointer items-center justify-center rounded-full text-white/75 transition hover:bg-white/15 hover:text-white sm:inline-flex"
+        >
+          <Share2 size={12.5} />
+        </button>
         <button
           type="button"
           title="Add to queue"

@@ -22,12 +22,13 @@ import {
 } from '../audio/youtubePlayer';
 import { DEFAULT_PLAYLISTS, DEFAULT_TRACKS, EQ_PRESETS } from '../data/defaultCatalog';
 import { fetchAudiusTrending } from '../providers/audius';
-import { fetchAllHomeCharts, type HomeChartsBundle } from '../providers/charts';
+import { fetchAllHomeCharts, searchMainstreamTracks, type HomeChartsBundle } from '../providers/charts';
 import { parseAudioTags } from '../providers/id3';
 import { fetchSubsonicSongs, isSubsonicConfigured } from '../providers/subsonic';
 import { fetchRemoteCatalog } from '../services/catalogLoader';
 import { fetchSyncedLyrics } from '../services/lrclib';
 import { isTauri, listenDesktopEvents, scanNativeMusicFolder } from '../services/platform';
+import { parseIncomingShare } from '../services/share';
 import { DEFAULT_SETTINGS, loadPersistedState, savePersistedState } from '../services/storage';
 import { checkForUpdates } from '../services/updater';
 import type {
@@ -73,6 +74,8 @@ interface PlayerContextValue {
   openSoundCloudForTrack: (track: Track) => void;
   createPlOpen: boolean;
   setCreatePlOpen: (v: boolean) => void;
+  shareTrack: Track | null;
+  setShareTrack: (t: Track | null) => void;
 
   // Library & catalog
   tracks: Track[];
@@ -181,6 +184,8 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [scModalOpen, setScModalOpen] = useState(false);
   const [scSearchHint, setScSearchHint] = useState('');
   const [createPlOpen, setCreatePlOpen] = useState(false);
+  const [shareTrack, setShareTrack] = useState<Track | null>(null);
+  const hasIncomingShareRef = useRef(false);
 
   const [charts, setCharts] = useState<HomeChartsBundle>({
     viralId: [],
@@ -396,7 +401,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const bundle = await fetchAllHomeCharts(force);
       setCharts(bundle);
       const hero = bundle.viralId[0] ?? bundle.viralIntl[0];
-      if (hero) {
+      if (hero && !hasIncomingShareRef.current) {
         const shouldPromote = (id: string | null) => !id || id.startsWith('bm-') || id.startsWith('aud-');
         setCurrentTrackId((prev) => (shouldPromote(prev) ? hero.id : prev));
         setQueue((prev) =>
@@ -457,6 +462,97 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return () => window.clearTimeout(t);
     }
   }, [refreshCharts, refreshRemoteCatalog, refreshSubsonic, settings.autoCheckUpdates]);
+
+  // Open shared track deep-links (/s?... -> /?share=1&...) without auto-playing unmuted audio
+  const shareHandledRef = useRef(false);
+  useEffect(() => {
+    if (shareHandledRef.current || typeof window === 'undefined') return;
+    const payload = parseIncomingShare(window.location.search);
+    if (!payload) return;
+    shareHandledRef.current = true;
+    hasIncomingShareRef.current = true;
+    try {
+      window.history.replaceState({}, '', '/');
+    } catch {
+      // Ignore restricted history contexts
+    }
+
+    const stageTrack = (track: Track) => {
+      setSessionTracks((prev) => [track, ...prev.filter((t) => t.id !== track.id)].slice(0, 120));
+      setCurrentTrackId(track.id);
+      setQueue((prev) => [track.id, ...prev.filter((id) => id !== track.id)]);
+      void engineRef.current?.loadTrack(track, false, 0, false);
+      showToast(`Lagu dibagikan: ${track.title} — tekan Play`);
+    };
+
+    void (async () => {
+      try {
+        if (payload.kind === 'youtube' && payload.y) {
+          const track = await resolveYouTubeUrl(
+            `https://www.youtube.com/watch?v=${payload.y}`,
+            stateRef.current.settings.youtube.proxyUrl
+          );
+          if (payload.title && track.title.startsWith('YouTube')) track.title = payload.title;
+          if (payload.artist && track.artist === 'YouTube') track.artist = payload.artist;
+          stageTrack(track);
+        } else if (payload.kind === 'soundcloud' && payload.sc) {
+          const track = await resolveSoundCloudUrl(`https://soundcloud.com/${payload.sc}`);
+          stageTrack(track);
+        } else if (payload.kind === 'audius' && payload.au) {
+          const res = await fetch(
+            `https://api.audius.co/v1/tracks/${encodeURIComponent(payload.au)}?app_name=BlackmamerMusic`,
+            { headers: { Accept: 'application/json' } }
+          );
+          if (!res.ok) return;
+          const json = (await res.json()) as {
+            data?: {
+              id?: string;
+              title?: string;
+              duration?: number;
+              genre?: string;
+              mood?: string;
+              permalink?: string;
+              artwork?: { '480x480'?: string; '1000x1000'?: string };
+              user?: { name?: string; handle?: string };
+            };
+          };
+          const d = json.data;
+          if (!d?.id) return;
+          stageTrack({
+            id: `aud-${d.id}`,
+            title: d.title?.trim() || 'Untitled Track',
+            artist: d.user?.name?.trim() || d.user?.handle || 'Audius',
+            album: d.mood || d.genre || 'Audius',
+            genre: d.genre || 'Electronic',
+            duration: Math.max(15, Math.round(d.duration || 180)),
+            cover: d.artwork?.['480x480'] || d.artwork?.['1000x1000'] || '/covers/cover-vinyl.webp',
+            source: 'audius',
+            audioUrl: `https://api.audius.co/v1/tracks/${encodeURIComponent(d.id)}/stream?app_name=BlackmamerMusic`,
+            permalink: d.permalink ? `https://audius.co${d.permalink}` : undefined,
+          });
+        } else if (payload.kind === 'search' && payload.title) {
+          if (payload.id) {
+            const builtIn = DEFAULT_TRACKS.find((t) => t.id === payload.id);
+            if (builtIn) {
+              stageTrack(builtIn);
+              return;
+            }
+          }
+          const hits = await searchMainstreamTracks(
+            `${payload.title} ${payload.artist || ''}`.trim(),
+            { limit: 3 }
+          );
+          if (hits[0]) {
+            stageTrack(hits[0]);
+          } else {
+            showToast(`Lagu dibagikan: ${payload.title} tidak ditemukan.`, 'error');
+          }
+        }
+      } catch {
+        showToast('Gagal memuat lagu dari link bagikan.', 'error');
+      }
+    })();
+  }, [showToast]);
 
   // Audion-style automatic LRCLIB synced lyrics lookup whenever a real track loads
   const lyricsFetchedRef = useRef<Set<string>>(new Set());
@@ -721,6 +817,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setEqOpen(false);
         setScModalOpen(false);
         setCreatePlOpen(false);
+        setShareTrack(null);
         return;
       }
       if (!isTyping && e.code === 'Space') {
@@ -1145,6 +1242,8 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       openSoundCloudForTrack,
       createPlOpen,
       setCreatePlOpen,
+      shareTrack,
+      setShareTrack,
       tracks,
       remoteTracks,
       charts,
@@ -1209,6 +1308,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       scSearchHint,
       openSoundCloudForTrack,
       createPlOpen,
+      shareTrack,
       tracks,
       remoteTracks,
       charts,

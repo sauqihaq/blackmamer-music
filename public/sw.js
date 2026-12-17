@@ -1,5 +1,5 @@
 /* Blackmamer Music — Lightweight Auto-Updating Service Worker */
-const CACHE_NAME = 'blackmamer-music-v1.0.0-r5';
+const CACHE_NAME = 'blackmamer-music-v1.0.0-r6';
 const CORE_ASSETS = [
   '/',
   '/index.html',
@@ -37,7 +37,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   // Never intercept cross-origin audio/SoundCloud/API requests
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname === '/s') return;
 
   // Network-first for HTML, version.json, and catalog.json so updates arrive immediately
   if (

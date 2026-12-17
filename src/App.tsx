@@ -32,9 +32,12 @@ const SoundCloudModal = lazy(() =>
 const CreatePlaylistModal = lazy(() =>
   import('./components/CreatePlaylistModal').then((x) => ({ default: x.CreatePlaylistModal }))
 );
+const ShareModal = lazy(() =>
+  import('./components/ShareModal').then((x) => ({ default: x.ShareModal }))
+);
 
 const AppShell: React.FC = () => {
-  const { view, immersive, commandOpen, eqOpen, scModalOpen, createPlOpen, settings, toast } =
+  const { view, immersive, commandOpen, eqOpen, scModalOpen, createPlOpen, shareTrack, settings, toast } =
     usePlayer();
 
   const renderView = () => {
@@ -105,6 +108,7 @@ const AppShell: React.FC = () => {
         <AnimatePresence>{eqOpen && <EqualizerPopover />}</AnimatePresence>
         <AnimatePresence>{scModalOpen && <SoundCloudModal />}</AnimatePresence>
         <AnimatePresence>{createPlOpen && <CreatePlaylistModal />}</AnimatePresence>
+        <AnimatePresence>{shareTrack && <ShareModal />}</AnimatePresence>
       </Suspense>
 
       <YouTubeStage />
