@@ -28,6 +28,8 @@
   "rewrites": [
     { "source": "/s", "destination": "/api/share" },
     { "source": "/api/(.*)", "destination": "/api/$1" },
-    { "source": "/((?!api/|s$|assets/|brand/|covers/|icons/|favicon\\.ico|manifest\\.webmanifest|sw\\.js|version\\.json|catalog\\.json).*)", "destination": "/index.html" }
+    { "source": "/download", "destination": "/download/index.html" },
+    { "source": "/download/", "destination": "/download/index.html" },
+    { "source": "/((?!api/|s$|download$|download/|download-assets/|assets/|brand/|covers/|icons/|favicon\\.ico|manifest\\.webmanifest|sw\\.js|version\\.json|catalog\\.json).*)", "destination": "/index.html" }
   ]
 }

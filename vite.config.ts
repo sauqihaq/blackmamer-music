@@ -31,6 +31,7 @@ export default defineConfig({
     cssCodeSplit: true,
     chunkSizeWarningLimit: 350,
     rollupOptions: {
+      input: process.env.TAURI_ENV_PLATFORM ? 'index.html' : ['index.html', 'download/index.html'],
       output: {
         manualChunks: {
           react: ['react', 'react-dom'],
