@@ -107,7 +107,6 @@ const AppShell: React.FC = () => {
         <AnimatePresence>{createPlOpen && <CreatePlaylistModal />}</AnimatePresence>
       </Suspense>
 
-      {/* Persistent visible YouTube IFrame player (>= 200x200 px, stays visible across views & Immersive) */}
       <YouTubeStage />
 
       <UpdateBanner />

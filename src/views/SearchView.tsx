@@ -329,16 +329,11 @@ export const SearchView: React.FC = () => {
     return (
       <section>
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h2 className="text-glass-shadow flex items-center gap-2 text-sm font-bold text-white">
-              <PlaySquare size={15} className="text-red-400" /> YouTube Resmi
-              {ytSearchedQuery === ql && !ytLoading ? ` (${ytResults.length})` : ''}
-              {ytLoading && <Loader2 size={13} className="animate-spin" />}
-            </h2>
-            <span className="hidden rounded-full border border-white/20 bg-black/30 px-2 py-0.5 text-[10px] text-white/70 sm:inline">
-              Video tampil di layar (≥ 200×200 px)
-            </span>
-          </div>
+          <h2 className="text-glass-shadow flex items-center gap-2 text-sm font-bold text-white">
+            <PlaySquare size={15} className="text-red-400" /> YouTube Resmi
+            {ytSearchedQuery === ql && !ytLoading ? ` (${ytResults.length})` : ''}
+            {ytLoading && <Loader2 size={13} className="animate-spin" />}
+          </h2>
           <button
             type="button"
             onClick={() => void openExternalUrl(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`)}

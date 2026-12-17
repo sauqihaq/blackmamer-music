@@ -181,9 +181,6 @@ export const SoundCloudModal: React.FC = () => {
               </button>
             ))}
           </div>
-          <p className="mt-3 text-[11px] text-white/60">
-            Catatan: lagu YouTube memutar kotak video resmi kecil di layar (min. 200×200 px) sesuai aturan YouTube.
-          </p>
         </div>
       </m.div>
     </div>

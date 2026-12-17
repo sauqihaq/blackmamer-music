@@ -401,10 +401,7 @@ export interface YouTubeBridgeCallbacks {
   onError: (message: string) => void;
 }
 
-/**
- * Manages the visible official YouTube IFrame Player mounted inside YouTubeStage
- * (>= 200x200 px, native controls, never hidden while playing).
- */
+/** Connects the YouTube iframe to the app’s playback controls. */
 export class YouTubeBridge {
   private container: HTMLElement | null = null;
   private player: YTPlayerInstance | null = null;
@@ -600,7 +597,7 @@ export class YouTubeBridge {
           this.callbacks.onStateChange(false);
           const msg =
             ev.data === 101 || ev.data === 150
-              ? 'Video ini tidak mengizinkan pemutaran embed oleh pemiliknya. Klik ikon buka di YouTube.'
+              ? 'Video ini tidak mengizinkan pemutaran embed oleh pemiliknya. Buka video langsung di YouTube.'
               : ev.data === 100
               ? 'Video YouTube tidak ditemukan atau bersifat privat.'
               : 'Video YouTube gagal diputar.';

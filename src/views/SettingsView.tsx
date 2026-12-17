@@ -221,7 +221,7 @@ export const SettingsView: React.FC = () => {
           />
         </div>
         <p className="text-[11px] leading-relaxed text-white/75">
-          Menempel link YouTube apa saja sudah <strong>100% gratis tanpa API key</strong>. Untuk fitur ketik &amp; cari langsung di tab Search, tambahkan <code>YOUTUBE_API_KEY</code> (kuota gratis Google Cloud: 10.000 unit/hari) di Vercel Environment Variables — atau tempel API key sendiri di bawah untuk penggunaan lokal. Pemutaran selalu menampilkan kotak video resmi kecil (min. 200×200 px) sesuai aturan YouTube.
+          Menempel link YouTube apa saja sudah <strong>100% gratis tanpa API key</strong>. Untuk fitur ketik &amp; cari langsung di tab Search, tambahkan <code>YOUTUBE_API_KEY</code> (kuota gratis Google Cloud: 10.000 unit/hari) di Vercel Environment Variables — atau tempel API key sendiri di bawah untuk penggunaan lokal.
         </p>
         <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/15 bg-black/20 px-3.5 py-2.5">
           <div>
