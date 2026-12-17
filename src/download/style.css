@@ -383,11 +383,12 @@ h2 {
 }
 .cards {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
 }
 .cards article,
 .eq,
+.iphone-bar,
 dialog {
   border: 1px solid var(--line);
   background: #121314;
@@ -395,7 +396,9 @@ dialog {
 }
 .cards article {
   --hue: 141, 241, 129;
-  padding: 26px 27px;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 22px;
   transition:
     transform 0.25s,
     border-color 0.25s;
@@ -405,18 +408,24 @@ dialog {
   --hue: 105, 165, 255;
 }
 .cards article:nth-child(3) {
+  --hue: 194, 250, 55;
+}
+.cards article:nth-child(4) {
   --hue: 230, 235, 255;
 }
 .os {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
 }
 .android {
   color: #5ae291;
-  width: 47px;
+  width: 45px;
 }
 .windows {
   color: #58aeff;
+}
+.pwa {
+  color: var(--lime);
 }
 .ios {
   color: #f6f6f9;
@@ -431,13 +440,19 @@ dialog {
   background: #ffffff06;
   border-radius: 9px;
 }
+.extension.live {
+  color: var(--lime);
+  border-color: #c2fa3740;
+  background: #c2fa3714;
+}
 .cards h3 {
-  font-size: 25px;
-  letter-spacing: -0.85px;
+  font-size: 22px;
+  letter-spacing: -0.7px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  margin: 18px 0 5px;
+  gap: 6px 10px;
+  margin: 18px 0 6px;
 }
 .cards h3 small {
   display: inline-flex;
@@ -449,26 +464,58 @@ dialog {
   font-weight: 600;
 }
 .cards p {
-  font-size: 14px;
+  font-size: 13.5px;
+  line-height: 1.45;
   color: #aaaeb3;
+  margin-bottom: 22px;
 }
 .cards p span {
   margin-inline: 3px;
 }
 .card-download {
   width: 100%;
-  padding-inline: 18px;
+  padding-inline: 16px;
   border-radius: 14px;
   background: #ffffff09;
   border: 1px solid #ffffff16;
   min-height: 46px;
-  margin-top: 25px;
+  margin-top: auto;
   justify-content: space-between;
-  font-size: 14px;
+  font-size: 13.5px;
 }
 .recommended .card-download {
   background: var(--lime);
   color: #141804;
+}
+.iphone-bar {
+  margin-top: 16px;
+  padding: 16px 20px;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: linear-gradient(120deg, #c2fa370b, #ffffff04 55%), #121314;
+}
+.iphone-bar p {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #c2c5c8;
+}
+.iphone-bar strong,
+.iphone-bar b {
+  color: #f8f9f7;
+}
+.iphone-bar-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.pill.mini {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 12.5px;
+  font-weight: 600;
 }
 .features,
 .faq {
@@ -626,10 +673,11 @@ footer > span {
   color: #999;
 }
 dialog {
-  width: min(480px, 94vw);
+  width: min(520px, 94vw);
   padding: 0;
   color: white;
   max-height: 90dvh;
+  overflow: auto;
   box-shadow: 0 24px 100px #000b;
 }
 dialog[open] {
@@ -656,7 +704,15 @@ dialog::backdrop {
   background: #ffffff0b;
 }
 .tabs {
-  margin-top: 22px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+.tabs button {
+  padding-inline: 12px;
+  min-width: 92px;
+}
+.iphone-tabs button {
+  min-width: 0;
 }
 .spec {
   display: flex;
@@ -699,16 +755,32 @@ li::marker {
   color: var(--lime);
   font-weight: 700;
 }
-.action,
-.release-info a {
+.action {
   width: 100%;
+}
+.action-stack {
+  display: grid;
+  gap: 10px;
+}
+.action-row,
+.release-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.release-actions {
+  margin-top: 16px;
+}
+.action-sub {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 13px;
+  gap: 7px;
 }
 .release-info {
   border-top: 1px solid var(--line);
   padding-top: 18px;
-}
-.release-info a {
-  margin-top: 16px;
 }
 @keyframes reveal {
   from {
@@ -773,10 +845,11 @@ li::marker {
     margin-left: 6px;
   }
   .cards {
+    grid-template-columns: repeat(2, 1fr);
     gap: 14px;
   }
   .cards article {
-    padding: 21px;
+    padding: 22px;
   }
   .cards h3 {
     font-size: 22px;
@@ -1013,12 +1086,25 @@ li::marker {
   }
   .cards p {
     grid-area: 2/2/3/4;
-    margin-top: 4px;
+    margin: 4px 0 0;
     font-size: 13px;
   }
   .card-download {
     grid-area: 3/1/4/4;
     margin-top: 17px;
+  }
+  .iphone-bar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 15px 16px;
+    gap: 12px;
+  }
+  .iphone-bar-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .iphone-bar-actions .pill.mini {
+    width: 100%;
   }
   .features,
   .faq {
@@ -1105,6 +1191,10 @@ li::marker {
   }
   .cards p {
     font-size: 12px;
+  }
+  .action-row,
+  .release-actions {
+    grid-template-columns: 1fr;
   }
 }
 @media (max-width: 380px) {

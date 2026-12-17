@@ -6,25 +6,52 @@ import {
   BookOpen,
   Check,
   ChevronDown,
+  Copy,
   Download,
+  ExternalLink,
   Info,
   Menu,
   Plus,
+  Smartphone,
   X,
 } from 'lucide-react';
 import { APP_VERSION } from '../data/defaultCatalog';
-import { detectPlatform, devices, downloadLink, platforms, type Platform, webPlayer } from './platforms';
+import {
+  binaryDevices,
+  detectPlatform,
+  devices,
+  fetchLatestRelease,
+  isIosDevice,
+  needsReleaseLookup,
+  platforms,
+  PWA_URL,
+  RELEASES_URL,
+  resolveDownload,
+  type Platform,
+  type ReleaseInfo,
+  webPlayer,
+} from './platforms';
 import { useDemo } from './Demo';
 import record from './record.webp';
 import './style.css';
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
 const preferred = detectPlatform();
-const preview = !devices.some((id) => downloadLink(id));
-const guideStart = preferred ?? 'android';
-const questions = [
+const onIos = isIosDevice();
+const guideStart: Platform = preferred ?? 'android';
+
+const questions: ReadonlyArray<[string, string]> = [
   [
     'Versi mana yang cocok untuk perangkatku?',
-    'Pilih APK untuk Android ARM64, EXE untuk Windows x64, atau IPA untuk iPhone. Di macOS, Linux, dan perangkat lain, kamu bisa langsung memakai Web Player.',
+    'Pilih APK untuk Android ARM64 dan EXE untuk Windows x64. Untuk iPhone/iPad ada 2 pilihan gratis: PWA (paling simpel, langsung dari Safari, tanpa expired) atau IPA (sideload via Sideloadly / AltStore / SideStore). Di macOS, Linux, dan perangkat lain, kamu bisa langsung memakai Web Player / PWA.',
+  ],
+  [
+    'Apa bedanya iPhone PWA dan iPhone IPA?',
+    'PWA dipasang langsung dari Safari lewat "Add to Home Screen": 100% gratis, tanpa PC, tidak pernah kedaluwarsa, dan selalu auto-update. IPA adalah file aplikasi iOS unsigned yang dipasang lewat Sideloadly, AltStore, atau SideStore memakai Apple ID biasa (mendukung link blackmamer:// pada build terbaru, tetapi perlu refresh tiap 7 hari dan dibatasi 3 app aktif).',
   ],
   [
     'Apakah Blackmamer Music bisa dipakai tanpa internet?',
@@ -39,9 +66,12 @@ const questions = [
     'Buka Search, pilih SoundCloud, lalu ketik judul lagu atau nama artis. Bagian SoundCloud bersama menampilkan lagu dari tautan publik yang pernah ditambahkan pengguna lain.',
   ],
   [
-    'Kenapa file IPA tidak bisa langsung dipasang?',
-    platforms.ios.note +
-      ' Gunakan Web Player kalau kamu belum punya sertifikat Apple untuk menandatangani aplikasi.',
+    'Kenapa file IPA tidak bisa langsung dipasang dari Safari?',
+    'Karena IPA ini belum ditandatangani (unsigned) dan tidak masuk App Store berbayar. Kamu perlu menandatanganinya sendiri secara gratis memakai Apple ID biasa lewat Sideloadly, AltStore, atau SideStore — atau pilih cara PWA agar langsung jalan tanpa PC dan tanpa perlu refresh 7 hari.',
+  ],
+  [
+    'Bagaimana agar link share lagu langsung membuka aplikasi?',
+    'Pasang build terbaru Android (APK), Windows (EXE), atau iPhone (IPA) yang sudah mendukung tautan blackmamer://. Jika aplikasi belum terpasang, link otomatis mengarahkan ke halaman download ini.',
   ],
 ];
 
@@ -83,6 +113,18 @@ function OS({ id }: { id: Platform }) {
           <circle cx="23" cy="17.5" r="1.42" fill="#101410" />
         </>
       )}
+      {id === 'pwa' && (
+        <>
+          <rect x="4" y="4" width="24" height="24" rx="7" fill="none" stroke="currentColor" strokeWidth="2.4" />
+          <path
+            d="M16 10.5v11M10.5 16h11"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+        </>
+      )}
       {id === 'ios' && (
         <path d="M21.5 1.3c.2 2.2-.7 4.1-1.8 5.4-1.2 1.4-3.2 2.5-5.1 2.3-.3-1.9.7-4 1.9-5.3 1.3-1.4 3.4-2.3 5-2.4Zm6.3 21.6c-.6 1.9-1.4 3.3-2.5 4.9-1.4 2-2.8 3.3-4.6 3.2-1.8 0-2.4-1.1-4.9-1.1-2.4 0-3.3 1.1-4.9 1.1-1.8.1-3.1-1.4-4.5-3.3C2.7 22.4 2 15.6 4.9 12.1A7.6 7.6 0 0 1 11 9c1.9 0 3.6 1.2 5 1.2 1.3 0 3.5-1.5 5.8-1.4a7.2 7.2 0 0 1 5.9 3.2c-5 2.9-4.3 9.1.1 10.9Z" />
       )}
@@ -90,10 +132,10 @@ function OS({ id }: { id: Platform }) {
   );
 }
 
-function WebLink() {
+function WebLink({ label = 'Web Player', className = 'pill outline web' }: { label?: string; className?: string }) {
   return (
-    <a className="pill outline web" href={webPlayer}>
-      Web Player <ArrowUpRight size={17} />
+    <a className={className} href={webPlayer}>
+      {label} <ArrowUpRight size={17} />
     </a>
   );
 }
@@ -101,22 +143,50 @@ function WebLink() {
 type Sheet = { id: Platform; guide: boolean };
 function PackageDialog({
   sheet,
+  release,
+  checkingRelease,
+  installPrompt,
+  onInstallPwa,
   close,
   select,
 }: {
   sheet: Sheet;
+  release: ReleaseInfo;
+  checkingRelease: boolean;
+  installPrompt: BeforeInstallPromptEvent | null;
+  onInstallPwa: () => void;
   close: () => void;
-  select: (id: Platform) => void;
+  select: (id: Platform, guide: boolean) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [copied, setCopied] = useState(false);
   const { id, guide } = sheet;
   const info = platforms[id];
-  const link = downloadLink(id);
+  const resolved = resolveDownload(id, release);
+  const sizeText = resolved?.sizeLabel ?? info.size;
+  const isIphoneChoice = id === 'pwa' || id === 'ios';
+  const versionLabel = !info.isPwa && release.tag ? release.tag.replace(/^v/i, '') : APP_VERSION;
+
   useEffect(() => {
     const node = ref.current!;
     node.showModal();
     return () => node.close();
   }, []);
+
+  useEffect(() => {
+    setCopied(false);
+  }, [id]);
+
+  const copySafariLink = async () => {
+    try {
+      await navigator.clipboard.writeText(PWA_URL);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2200);
+    } catch {
+      window.prompt('Salin link ini lalu buka di Safari:', PWA_URL);
+    }
+  };
+
   return (
     <dialog
       aria-labelledby="dialog-title"
@@ -134,10 +204,20 @@ function PackageDialog({
         {guide && (
           <div className="tabs">
             {devices.map((device) => (
-              <button key={device} aria-pressed={id === device} onClick={() => select(device)}>
-                {platforms[device].name}
+              <button key={device} aria-pressed={id === device} onClick={() => select(device, true)}>
+                {platforms[device].tabLabel}
               </button>
             ))}
+          </div>
+        )}
+        {!guide && isIphoneChoice && (
+          <div className="tabs iphone-tabs" role="group" aria-label="Pilih metode instalasi iPhone">
+            <button aria-pressed={id === 'pwa'} onClick={() => select('pwa', false)}>
+              Cara 1: PWA
+            </button>
+            <button aria-pressed={id === 'ios'} onClick={() => select('ios', false)}>
+              Cara 2: File IPA
+            </button>
           </div>
         )}
         <div className="spec">
@@ -145,7 +225,7 @@ function PackageDialog({
           <div>
             <b>{info.requirements}</b>
             <small>
-              v{APP_VERSION} &nbsp;·&nbsp; {info.format} &nbsp;·&nbsp; {info.size}
+              v{versionLabel} &nbsp;·&nbsp; {info.format} &nbsp;·&nbsp; {sizeText}
             </small>
           </div>
         </div>
@@ -158,15 +238,73 @@ function PackageDialog({
             <li key={step}>{step}</li>
           ))}
         </ol>
-        {link ? (
-          <a className="pill primary action" download={info.file} href={link}>
+        {info.isPwa ? (
+          <div className="action-stack">
+            {installPrompt ? (
+              <button className="pill primary action" onClick={onInstallPwa}>
+                <Download size={18} />
+                Pasang PWA Sekarang
+              </button>
+            ) : (
+              <a className="pill primary action" href={webPlayer}>
+                Buka Web Player &amp; Pasang PWA <ArrowUpRight size={18} />
+              </a>
+            )}
+            <div className="action-row">
+              <button className="pill outline action-sub" onClick={copySafariLink}>
+                {copied ? (
+                  <>
+                    <Check size={16} /> Link tersalin
+                  </>
+                ) : (
+                  <>
+                    <Copy size={16} /> Salin link untuk Safari
+                  </>
+                )}
+              </button>
+              <button className="pill outline action-sub" onClick={() => select('ios', guide)}>
+                Pilih cara IPA
+              </button>
+            </div>
+          </div>
+        ) : resolved ? (
+          <a
+            className="pill primary action"
+            download={resolved.file}
+            href={resolved.url}
+            rel={resolved.url.startsWith('https://') ? 'noopener noreferrer' : undefined}
+          >
             <Download size={18} />
-            Download {info.format} · {info.size}
+            Download {info.format} · {sizeText}
           </a>
         ) : (
           <div className="release-info">
-            <p>File {info.format} belum dirilis untuk publik. Kamu bisa mendengarkan musik lewat browser.</p>
-            <WebLink />
+            <p>
+              {checkingRelease
+                ? `Memeriksa file ${info.format} pada rilis terbaru GitHub...`
+                : `File ${info.format} belum diunggah ke rilis publik GitHub. ${
+                    id === 'ios'
+                      ? 'Sambil menunggu, kamu bisa langsung memasang lewat PWA tanpa PC.'
+                      : 'Sambil menunggu, kamu bisa langsung mendengarkan lewat Web Player / PWA.'
+                  }`}
+            </p>
+            <div className="release-actions">
+              {id === 'ios' ? (
+                <button className="pill primary action-sub" onClick={() => select('pwa', guide)}>
+                  Pakai iPhone PWA <ArrowUpRight size={16} />
+                </button>
+              ) : (
+                <WebLink className="pill primary action-sub" label="Buka Web Player" />
+              )}
+              <a
+                className="pill outline action-sub"
+                href={RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                GitHub Releases <ExternalLink size={15} />
+              </a>
+            </div>
           </div>
         )}
       </div>
@@ -179,10 +317,49 @@ function App() {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [menu, setMenu] = useState(false);
   const [active, setActive] = useState('download');
+  const [release, setRelease] = useState<ReleaseInfo>({ assets: {} });
+  const [checkingRelease, setCheckingRelease] = useState(() => needsReleaseLookup());
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+
   const show = (id: Platform, guide = false) => {
     setSheet({ id, guide });
     setMenu(false);
   };
+
+  useEffect(() => {
+    if (!needsReleaseLookup()) return;
+    let alive = true;
+    fetchLatestRelease().then((data) => {
+      if (!alive) return;
+      setRelease(data);
+      setCheckingRelease(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const onPrompt = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => setInstallPrompt(null);
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handleInstallPwa = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === 'accepted') setInstallPrompt(null);
+  };
+
   useEffect(() => {
     const update = () => {
       const passed = (id: string) =>
@@ -201,11 +378,17 @@ function App() {
       window.removeEventListener('keydown', key);
     };
   }, []);
+
+  const hasAnyBinary = binaryDevices.some((id) => Boolean(resolveDownload(id, release)));
+  const preferredResolved = preferred ? resolveDownload(preferred, release) : undefined;
+  const heroVersion = release.tag ? release.tag.replace(/^v/i, '') : APP_VERSION;
+
   const anchor = (id: string, label: string) => (
     <a href={'#' + id} aria-current={active === id ? 'location' : undefined} onClick={() => setMenu(false)}>
       {label}
     </a>
   );
+
   return (
     <>
       <header>
@@ -235,29 +418,36 @@ function App() {
           <div className="copy">
             <div className="version">
               <span />
-              Versi {APP_VERSION} <i /> {preview ? 'Pratinjau sebelum rilis' : 'Edisi uji coba'}
+              Versi {heroVersion} <i /> {hasAnyBinary ? 'Tersedia untuk diunduh' : 'PWA aktif · File rilis menyusul'}
             </div>
             <h1>
               Blackmamer
               <br />
               <em>Music</em>
             </h1>
-            <p>Putar YouTube, SoundCloud, dan koleksi lokalmu dalam satu aplikasi dengan equalizer 5 band.</p>
+            <p>
+              Putar YouTube, SoundCloud, dan koleksi lokalmu dalam satu aplikasi — tersedia untuk Android, Windows, dan
+              iPhone (PWA &amp; IPA).
+            </p>
             <div className="actions">
               {preferred ? (
                 <button className="pill primary" onClick={() => show(preferred)}>
-                  {downloadLink(preferred) ? (
+                  {preferred === 'pwa' ? (
+                    <>
+                      <Smartphone size={19} />
+                      Pasang iPhone (PWA)
+                    </>
+                  ) : preferredResolved ? (
                     <>
                       <Download size={20} />
-                      Download untuk
+                      Download untuk {platforms[preferred].name}
                     </>
                   ) : (
                     <>
                       <Info size={19} />
-                      Lihat versi
+                      Lihat versi {platforms[preferred].name}
                     </>
-                  )}{' '}
-                  {platforms[preferred].name}
+                  )}
                 </button>
               ) : (
                 <a className="pill primary" href="#platform">
@@ -265,7 +455,11 @@ function App() {
                   Pilih platform
                 </a>
               )}
-              {preferred ? (
+              {onIos ? (
+                <button className="other" onClick={() => show('ios')}>
+                  Atau pakai file IPA <ArrowUpRight size={17} />
+                </button>
+              ) : preferred ? (
                 <a className="other" href="#platform">
                   Platform lain <ChevronDown size={17} />
                 </a>
@@ -293,38 +487,60 @@ function App() {
           <div className="cards">
             {devices.map((id) => {
               const data = platforms[id];
+              const resolved = resolveDownload(id, release);
+              const sizeText = resolved?.sizeLabel ?? data.size;
+              const isRecommended = id === preferred || (!preferred && id === 'pwa');
+              const tagText = id === preferred ? 'Perangkatmu' : data.highlight;
               return (
-                <article className={id === preferred ? 'recommended' : ''} key={id}>
+                <article className={isRecommended ? 'recommended' : ''} key={id}>
                   <div className="card-top">
                     <OS id={id} />
-                    <span className="extension">.{data.format.toLowerCase()}</span>
+                    <span className={'extension' + (data.isPwa ? ' live' : '')}>{data.badge}</span>
                   </div>
                   <h3>
                     {data.name}
-                    {id === preferred && (
+                    {tagText && (
                       <small>
                         <Check size={12} />
-                        Perangkatmu
+                        {tagText}
                       </small>
                     )}
                   </h3>
                   <p>
-                    {data.requirements} <span>·</span> {data.size}
+                    {data.requirements} <span>·</span> {sizeText}
                   </p>
                   <button className="card-download" onClick={() => show(id)}>
-                    {downloadLink(id) ? (
+                    {data.isPwa ? (
+                      <>
+                        Pasang PWA <ArrowUpRight size={17} />
+                      </>
+                    ) : resolved ? (
                       <>
                         Download {data.format} <Download size={17} />
                       </>
                     ) : (
                       <>
-                        Detail {data.format} <ArrowUpRight size={17} />
+                        Detail &amp; Panduan <ArrowUpRight size={17} />
                       </>
                     )}
                   </button>
                 </article>
               );
             })}
+          </div>
+          <div className="iphone-bar">
+            <p>
+              <strong>Pengguna iPhone?</strong> Kamu bisa pilih 2 cara gratis: <b>PWA</b> (paling mudah, tanpa PC, tanpa
+              expired) atau <b>IPA</b> (sideload via Sideloadly / AltStore / SideStore, refresh 7 hari).
+            </p>
+            <div className="iphone-bar-actions">
+              <button className="pill outline mini" onClick={() => show('pwa')}>
+                Tutorial PWA
+              </button>
+              <button className="pill outline mini" onClick={() => show('ios')}>
+                Tutorial IPA
+              </button>
+            </div>
           </div>
         </section>
         {demo.panel}
@@ -353,7 +569,17 @@ function App() {
           Ke atas <ArrowUp size={16} />
         </a>
       </footer>
-      {sheet && <PackageDialog sheet={sheet} select={(id) => show(id, true)} close={() => setSheet(null)} />}
+      {sheet && (
+        <PackageDialog
+          sheet={sheet}
+          release={release}
+          checkingRelease={checkingRelease}
+          installPrompt={installPrompt}
+          onInstallPwa={handleInstallPwa}
+          select={(id, guide) => show(id, guide)}
+          close={() => setSheet(null)}
+        />
+      )}
     </>
   );
 }

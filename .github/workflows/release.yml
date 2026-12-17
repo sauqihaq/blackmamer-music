@@ -45,11 +45,19 @@ jobs:
           releaseDraft: false
           prerelease: false
 
-      - name: Upload version.json for Web/Android/iOS update checker
+      - name: Upload stable Windows .exe & version.json
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          $exe = Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) {
+            $exe = Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          if ($exe) {
+            Copy-Item $exe.FullName "Blackmamer-Music-Windows-x64.exe" -Force
+            gh release upload "${{ github.ref_name }}" "Blackmamer-Music-Windows-x64.exe" --clobber
+          }
           $ver = "${{ github.ref_name }}".TrimStart('v')
           $repo = "${{ github.repository }}"
           $json = @{
@@ -58,9 +66,9 @@ jobs:
             notes = "Release v$ver of Blackmamer Music."
             catalogUrl = "https://raw.githubusercontent.com/$repo/main/public/catalog.json"
             downloads = @{
-              windows = "https://github.com/$repo/releases/latest"
+              windows = "https://github.com/$repo/releases/latest/download/Blackmamer-Music-Windows-x64.exe"
               android = "https://github.com/$repo/releases/latest/download/blackmamer-music-universal.apk"
-              ios = "https://blackmamer-music.vercel.app"
+              ios = "https://blackmamer-music.vercel.app/download"
             }
           } | ConvertTo-Json -Depth 4
           $json | Out-File -FilePath version.json -Encoding utf8
@@ -107,8 +115,55 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
-          if [ -n "$APK" ]; then
-            cp "$APK" blackmamer-music-universal.apk
+          APK_UNI=$(find src-tauri/gen/android/app/build/outputs/apk -name "*universal*.apk" | head -n 1)
+          APK_ARM=$(find src-tauri/gen/android/app/build/outputs/apk -name "*arm64*.apk" | head -n 1)
+          APK_ANY=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          APK_MAIN="${APK_UNI:-$APK_ANY}"
+          if [ -n "$APK_MAIN" ]; then
+            cp "$APK_MAIN" blackmamer-music-universal.apk
             gh release upload "${{ github.ref_name }}" blackmamer-music-universal.apk --clobber
           fi
+          if [ -n "$APK_ARM" ]; then
+            cp "$APK_ARM" Blackmamer-Music-Android-arm64.apk
+            gh release upload "${{ github.ref_name }}" Blackmamer-Music-Android-arm64.apk --clobber
+          fi
+
+  build-ios:
+    name: Build iOS .ipa (unsigned)
+    runs-on: macos-15-intel
+    needs: publish-windows
+    timeout-minutes: 40
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - run: command -v xcodegen || brew install xcodegen
+      - run: npm ci
+      - run: npm exec -- tauri ios init --ci
+      - run: npm exec -- tauri ios build --ci --target aarch64 --no-sign
+        env:
+          VITE_YOUTUBE_PROXY_URL: ${{ vars.VITE_YOUTUBE_PROXY_URL || 'https://blackmamer-music.vercel.app/api' }}
+          VITE_UPDATE_MANIFEST_URL: ${{ vars.VITE_UPDATE_MANIFEST_URL || 'https://github.com/sauqihaq/blackmamer-music/releases/latest/download/version.json' }}
+
+      - name: Upload unsigned IPA to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          IPA=$(find src-tauri/gen/apple -name '*.ipa' -print -quit)
+          test -s "$IPA"
+          unzip -tq "$IPA"
+          cp "$IPA" Blackmamer-Music-iOS-unsigned.ipa
+          gh release upload "${{ github.ref_name }}" Blackmamer-Music-iOS-unsigned.ipa --repo "${{ github.repository }}" --clobber
