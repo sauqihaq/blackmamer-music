@@ -56,7 +56,8 @@ async function probeFile(upstreamUrl, publicUrl, fileName) {
 async function fetchManifest(storeBase) {
   if (!storeBase) return null;
   try {
-    const res = await fetch(`${storeBase}/version.json`, {
+    const bucket = Math.floor(Date.now() / 60000);
+    const res = await fetch(`${storeBase}/version.json?t=${bucket}`, {
       method: 'GET',
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(4000),
@@ -109,8 +110,11 @@ export default async function handler(req, res) {
   ]);
 
   const files = {};
+  const versionSuffix = manifest?.version ? `?v=${encodeURIComponent(manifest.version)}` : '';
   for (const [platform, item] of entries) {
-    if (item) files[platform] = item;
+    if (!item) continue;
+    const url = versionSuffix && item.url.startsWith('/downloads/') ? `${item.url}${versionSuffix}` : item.url;
+    files[platform] = { ...item, url };
   }
 
   const hasAny = Object.keys(files).length > 0;

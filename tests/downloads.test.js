@@ -41,7 +41,7 @@ test('downloads API returns only verified binary files as same-origin /downloads
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     const s = String(url);
-    if (s.endsWith('/version.json')) {
+    if (s.includes('/version.json')) {
       assert.equal(init.method, 'GET');
       return new Response(JSON.stringify({ version: '1.2.3', pubDate: '2026-12-17T10:00:00Z' }), {
         status: 200,
@@ -72,7 +72,7 @@ test('downloads API returns only verified binary files as same-origin /downloads
       pubDate: '2026-12-17T10:00:00Z',
       files: {
         windows: {
-          url: '/downloads/Blackmamer-Music-Windows-x64.exe',
+          url: '/downloads/Blackmamer-Music-Windows-x64.exe?v=1.2.3',
           name: 'Blackmamer-Music-Windows-x64.exe',
           size: 18350080,
         },

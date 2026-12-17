@@ -35,6 +35,7 @@
     {
       "source": "/downloads/version.json",
       "headers": [
+        { "key": "Content-Disposition", "value": "inline" },
         { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
         { "key": "Content-Type", "value": "application/json; charset=utf-8" }
       ]

@@ -39,6 +39,7 @@ async function uploadOne(localPath, targetName) {
     addRandomSuffix: false,
     allowOverwrite: true,
     contentType,
+    cacheControlMaxAge: targetName === 'version.json' ? 60 : 300,
   });
   console.log(`Uploaded ${targetName} (${buffer.byteLength} bytes) -> /downloads/${targetName}`);
 }
