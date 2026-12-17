@@ -22,6 +22,15 @@
   }
 
   const Audio = window.AudioContext || window.webkitAudioContext;
+  const createSource = Audio?.prototype.createMediaElementSource;
+  function setBands(graph, values) {
+    const now = graph.source.context.currentTime;
+    graph.filters.forEach((filter, i) => {
+      filter.gain.cancelScheduledValues(now);
+      filter.gain.setTargetAtTime(values?.[i] ?? 0, now, 0.012);
+    });
+  }
+
   function buildFilters(ctx) {
     const filters = frequencies.map((hz, i) => {
       const filter = ctx.createBiquadFilter();
@@ -43,7 +52,8 @@
     // Cross-origin media routed through Web Audio can become silent. Leave
     // unknown, protected and remote sources on the player's default output.
     if (!media.currentSrc.startsWith('blob:' + location.origin + '/') || media.mediaKeys) {
-      return status('unavailable');
+      if (graph) setBands(graph, null);
+      return status(enabled ? 'unavailable' : 'off');
     }
     try {
       if (graph) context = graph.source.context;
@@ -64,16 +74,12 @@
         filters[4].connect(context.destination);
         // Connect only once for the lifetime of this element. Zero gains
         // return the signal to unity without recreating the source or seeking.
-        const source = context.createMediaElementSource(media);
+        const source = createSource.call(context, media);
         source.connect(filters[0]);
         graph = { source, filters };
         nodes.set(media, graph);
       }
-      const now = context.currentTime;
-      graph.filters.forEach((filter, i) => {
-        filter.gain.cancelScheduledValues(now);
-        filter.gain.setTargetAtTime(enabled ? gains[i] : 0, now, 0.012);
-      });
+      setBands(graph, gains);
       status(enabled ? 'active' : 'off');
     } catch {
       status('unavailable');
@@ -91,7 +97,6 @@
   if (soundcloud && Audio) {
     // The widget creates a detached audio element and owns its source node.
     // Reuse that graph and keep the widget's volume, fade and output routing.
-    const createSource = Audio.prototype.createMediaElementSource;
     Audio.prototype.createMediaElementSource = function (media) {
       const source = createSource.call(this, media);
       try {

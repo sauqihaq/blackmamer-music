@@ -27,7 +27,7 @@ import { parseAudioTags } from '../providers/id3';
 import { fetchSubsonicSongs, isSubsonicConfigured } from '../providers/subsonic';
 import { fetchRemoteCatalog } from '../services/catalogLoader';
 import { fetchSyncedLyrics } from '../services/lrclib';
-import { listenDesktopEvents, scanNativeMusicFolder } from '../services/platform';
+import { isTauri, listenDesktopEvents, scanNativeMusicFolder } from '../services/platform';
 import { DEFAULT_SETTINGS, loadPersistedState, savePersistedState } from '../services/storage';
 import { checkForUpdates } from '../services/updater';
 import type {
@@ -218,7 +218,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     youtube: {
       ...DEFAULT_SETTINGS.youtube,
       ...persisted.settings?.youtube,
-      proxyUrl: persisted.settings?.youtube?.proxyUrl || DEFAULT_SETTINGS.youtube.proxyUrl,
+      proxyUrl: isTauri()
+        ? persisted.settings?.youtube?.proxyUrl || DEFAULT_SETTINGS.youtube.proxyUrl
+        : persisted.settings?.youtube?.proxyUrl ?? DEFAULT_SETTINGS.youtube.proxyUrl,
     },
     soundcloud: {
       ...DEFAULT_SETTINGS.soundcloud,

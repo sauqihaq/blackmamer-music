@@ -13,7 +13,7 @@ permissions:
 jobs:
   ios:
     name: iOS ARM64 (unsigned)
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 40
     env:
       CARGO_PROFILE_RELEASE_LTO: "false"
@@ -31,6 +31,7 @@ jobs:
           targets: aarch64-apple-ios
       - run: command -v xcodegen || brew install xcodegen
       - run: npm ci
+      - run: node --test tests/embedded-eq.test.js
       - run: npm exec -- tauri ios init --ci
       - run: npm exec -- tauri ios build --ci --target aarch64 --no-sign
       - name: Verify iPhone package
