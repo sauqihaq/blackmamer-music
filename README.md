@@ -35,6 +35,14 @@ Aplikasi music streaming lintas platform yang ringan, berukuran kecil, dan berga
 
 ---
 
+## Menguji equalizer YouTube dan SoundCloud
+
+Di aplikasi Tauri, putar lagu lalu buka **Equalizer & Crossfade**. Pilih **Bass** atau **Vocal**. Status **EQ YouTube aktif** atau **EQ SoundCloud aktif** menunjukkan bahwa lima filter sudah terhubung ke pemutar. Matikan EQ untuk mengembalikan semua penguatan ke 0 dB.
+
+Dukungan ini masih eksperimental. Hasilnya bergantung pada versi WebView dan cara pemutar menyediakan audio. Sumber yang dilindungi atau tidak kompatibel dilewatkan tanpa penguatan. Ekstensi Chrome hanya dibutuhkan untuk memproses suara tab di Chrome desktop. Uji tiap platform sebelum rilis dan tinjau [kebijakan pemutar YouTube](https://developers.google.com/youtube/terms/developer-policies), terutama ketentuan tentang perubahan audio dan visibilitas pemutar.
+
+Jalankan `node --test tests/embedded-eq.test.js` untuk memeriksa pembatasan asal pesan, penggunaan ulang jalur audio, dan pengembalian filter ke 0 dB. Pengujian ini memakai simulasi Web Audio. Untuk uji perangkat, pastikan lagu tetap berjalan saat mengganti preset dan mematikan EQ.
+
 ## Cara Menjalankan & Build
 
 ### 1. Website / PWA (Static Deploy)
