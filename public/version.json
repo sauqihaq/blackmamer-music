@@ -1,0 +1,11 @@
+{
+  "version": "1.0.0",
+  "pubDate": "2026-12-17T00:00:00Z",
+  "notes": "Initial release of Blackmamer Music with liquid-glass UI, built-in tracks, 5-band EQ, crossfade, SoundCloud integration, and auto-updates.",
+  "catalogUrl": "/catalog.json",
+  "downloads": {
+    "windows": "https://github.com/sauqihaq/blackmamer-music/releases/latest",
+    "android": "https://github.com/sauqihaq/blackmamer-music/releases/latest/download/blackmamer-music-universal.apk",
+    "ios": "https://blackmamer-music.vercel.app"
+  }
+}

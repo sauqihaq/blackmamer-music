@@ -1,0 +1,5 @@
+{
+  "version": "1.0.0",
+  "note": "Add extra direct MP3/M4A/OGG tracks or SoundCloud URLs here to push new songs remotely without rebuilding the app.",
+  "tracks": []
+}

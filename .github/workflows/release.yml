@@ -1,0 +1,109 @@
+name: Release Blackmamer Music
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-windows:
+    name: Build & Sign Windows .exe + Updater JSON
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Tauri Windows installer & signed latest.json
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Blackmamer Music ${{ github.ref_name }}'
+          releaseBody: 'Automatic release of Blackmamer Music. Existing Windows installations update automatically on launch.'
+          releaseDraft: false
+          prerelease: false
+
+      - name: Upload version.json for Web/Android/iOS update checker
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ver = "${{ github.ref_name }}".TrimStart('v')
+          $repo = "${{ github.repository }}"
+          $json = @{
+            version = $ver
+            pubDate = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            notes = "Release v$ver of Blackmamer Music."
+            catalogUrl = "https://raw.githubusercontent.com/$repo/main/public/catalog.json"
+            downloads = @{
+              windows = "https://github.com/$repo/releases/latest"
+              android = "https://github.com/$repo/releases/latest/download/blackmamer-music-universal.apk"
+              ios = "https://testflight.apple.com"
+            }
+          } | ConvertTo-Json -Depth 4
+          $json | Out-File -FilePath version.json -Encoding utf8
+          gh release upload "${{ github.ref_name }}" version.json --clobber
+
+  build-android:
+    name: Build Android .apk
+    runs-on: ubuntu-latest
+    needs: publish-windows
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK & SDK tools
+        run: |
+          yes | sdkmanager --licenses || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/26.3.11579264" >> $GITHUB_ENV
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - run: npm ci
+      - run: npx tauri android init --ci
+      - run: npx tauri icon src-tauri/icons/app-icon-source.png
+      - run: npx tauri android build --apk
+
+      - name: Upload APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          if [ -n "$APK" ]; then
+            cp "$APK" blackmamer-music-universal.apk
+            gh release upload "${{ github.ref_name }}" blackmamer-music-universal.apk --clobber
+          fi

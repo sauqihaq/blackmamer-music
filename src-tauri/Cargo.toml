@@ -1,0 +1,36 @@
+[package]
+name = "blackmamer_music"
+version = "1.0.0"
+description = "Blackmamer Music — Lightweight cross-platform liquid-glass music streaming app"
+authors = ["Blackmamer Studio"]
+edition = "2021"
+
+[lib]
+name = "blackmamer_music_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = ["image-png", "protocol-asset"] }
+tauri-plugin-opener = "2"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-process = "2"
+tauri-plugin-updater = "2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+window-vibrancy = "0.5"
+
+# Aggressive release binary size optimization (~4-8 MB Windows installer vs ~100 MB Electron)
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

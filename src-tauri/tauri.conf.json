@@ -1,0 +1,89 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Blackmamer Music",
+  "version": "1.0.0",
+  "identifier": "com.blackmamer.music",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Blackmamer Music",
+        "width": 1280,
+        "height": 780,
+        "minWidth": 900,
+        "minHeight": 600,
+        "center": true,
+        "resizable": true,
+        "decorations": false,
+        "transparent": true,
+        "shadow": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' ipc: http://ipc.localhost; img-src 'self' asset: http://asset.localhost data: blob: https://*.sndcdn.com https://*.audius.co https://*.mzstatic.com https://*.dzcdn.net https://*; media-src 'self' asset: http://asset.localhost blob: data: https://audio-ssl.itunes.apple.com https://*.dzcdn.net https://*; script-src 'self' 'unsafe-inline' https://w.soundcloud.com https://api.deezer.com; style-src 'self' 'unsafe-inline'; frame-src https://w.soundcloud.com https://soundcloud.com; connect-src 'self' ipc: http://ipc.localhost https://itunes.apple.com https://rss.marketingtools.apple.com https://api.deezer.com https://api.audius.co https://*.audius.co https://lrclib.net https://soundcloud.com https://api.soundcloud.com https://w.soundcloud.com https://github.com https://api.github.com https://*.githubusercontent.com https://*;",
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$AUDIO/**",
+          "$HOME/**"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis",
+      "msi"
+    ],
+    "createUpdaterArtifacts": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Music",
+    "shortDescription": "Lightweight spatial glass music player by Blackmamer Studio",
+    "publisher": "Blackmamer Studio",
+    "windows": {
+      "certificateThumbprint": null,
+      "digestAlgorithm": "sha256",
+      "timestampUrl": "",
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "installMode": "currentUser",
+        "compression": "lzma",
+        "displayLanguageSelector": false
+      }
+    },
+    "android": {
+      "minSdkVersion": 24
+    },
+    "iOS": {
+      "minimumSystemVersion": "14.0"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY3QUE0QkZBRDY4MEVCRjAKUldUdzY0RFcra3VxWi9OOWhxTEhvWGM4Sm5iYkl3ajFmTk43NHlqWll3QzZ3VktvK0FlbkZkNkgK",
+      "endpoints": [
+        "https://github.com/sauqihaq/blackmamer-music/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

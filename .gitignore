@@ -1,0 +1,24 @@
+# Dependencies
+node_modules
+.pnp
+.pnp.js
+
+# Build outputs
+dist
+dist-ssr
+*.local
+.env
+.env.*
+!.env.example
+
+# Tauri / Rust
+src-tauri/target
+src-tauri/gen
+*.key
+*.sig
+
+# Logs & OS
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vercel
