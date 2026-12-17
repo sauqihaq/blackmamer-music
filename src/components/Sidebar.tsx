@@ -3,6 +3,7 @@ import { m } from 'framer-motion';
 import {
   ChevronLeft,
   ChevronRight,
+  Coffee,
   Compass,
   Heart,
   Home,
@@ -21,6 +22,7 @@ const NAV_ITEMS: Array<{ id: AppView; label: string; icon: React.ElementType }> 
   { id: 'search', label: 'Search', icon: Search },
   { id: 'library', label: 'Library', icon: Library },
   { id: 'liked', label: 'Liked', icon: Heart },
+  { id: 'support', label: 'Support', icon: Coffee },
 ];
 
 export const Sidebar: React.FC = () => {

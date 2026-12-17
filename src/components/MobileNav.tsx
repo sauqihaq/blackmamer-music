@@ -1,6 +1,6 @@
 import React from 'react';
 import { m } from 'framer-motion';
-import { Home, Library, Pause, Play, Search, Settings } from 'lucide-react';
+import { Coffee, Home, Library, Pause, Play, Search, Settings } from 'lucide-react';
 import { usePlaybackTime, usePlayer } from '../context/PlayerContext';
 import type { AppView } from '../types/music';
 import { GlassCircleButton } from './GlassButton';
@@ -49,6 +49,7 @@ const TABS: Array<{ id: AppView; label: string; icon: React.ElementType }> = [
   { id: 'home', label: 'Home', icon: Home },
   { id: 'search', label: 'Search', icon: Search },
   { id: 'library', label: 'Library', icon: Library },
+  { id: 'support', label: 'Support', icon: Coffee },
 ];
 
 export const MobileBottomNav: React.FC = () => {
@@ -100,9 +101,9 @@ export const MobileBottomNav: React.FC = () => {
 
       {/* Frosted capsule bottom tab bar */}
       <nav className="glass-panel-strong pointer-events-auto flex h-14 items-center justify-between rounded-full p-1.5">
-        <span aria-hidden="true" className="selection-light absolute inset-y-1.5 left-1.5 w-[calc((100%-0.75rem)/3)] rounded-full"
-          style={{ transform: `translateX(${view === 'home' ? 0 : view === 'search' ? 100 : 200}%)`,
-            opacity: ['home', 'search', 'library', 'liked', 'playlist'].includes(view) ? 1 : 0 }} />
+        <span aria-hidden="true" className="selection-light absolute inset-y-1.5 left-1.5 w-[calc((100%-0.75rem)/4)] rounded-full"
+          style={{ transform: `translateX(${view === 'home' ? 0 : view === 'search' ? 100 : view === 'support' ? 300 : 200}%)`,
+            opacity: ['home', 'search', 'library', 'liked', 'playlist', 'support'].includes(view) ? 1 : 0 }} />
         {TABS.map(({ id, label, icon: Icon }) => {
           const active = view === id || (id === 'library' && (view === 'liked' || view === 'playlist'));
           return (
@@ -112,12 +113,12 @@ export const MobileBottomNav: React.FC = () => {
               onClick={() => setView(id)}
               aria-label={label}
               aria-current={active ? 'page' : undefined}
-              className={`relative flex h-full min-w-0 cursor-pointer items-center justify-center gap-2 rounded-full px-2 text-xs font-semibold transition-colors ${
+              className={`relative flex h-full min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-1.5 text-[11px] font-semibold transition-colors sm:gap-2 sm:px-2 sm:text-xs ${
                 active ? 'flex-1 text-[#090a0d]' : 'flex-1 text-white/80'
               }`}
             >
-              <Icon size={17} fill={active && id === 'home' ? '#090a0d' : 'none'} />
-              {active && <span className="pane-enter">{label}</span>}
+              <Icon size={17} className="shrink-0" fill={active && id === 'home' ? '#090a0d' : 'none'} />
+              {active && <span className="pane-enter truncate">{label}</span>}
             </button>
           );
         })}

@@ -63,7 +63,7 @@ export interface Playlist {
   builtIn?: boolean;
 }
 
-export type AppView = 'home' | 'explore' | 'search' | 'library' | 'liked' | 'playlist' | 'settings';
+export type AppView = 'home' | 'explore' | 'search' | 'library' | 'liked' | 'playlist' | 'support' | 'settings';
 export type RepeatMode = 'off' | 'all' | 'one';
 export type RightTab = 'lyrics' | 'queue';
 export type EqPresetName = 'Flat' | 'Bass' | 'Studio' | 'Vocal' | 'Custom';

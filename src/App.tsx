@@ -17,6 +17,7 @@ const SearchView = lazy(() => import('./views/SearchView').then((x) => ({ defaul
 const LibraryView = lazy(() => import('./views/LibraryView').then((x) => ({ default: x.LibraryView })));
 const PlaylistView = lazy(() => import('./views/PlaylistView').then((x) => ({ default: x.PlaylistView })));
 const SettingsView = lazy(() => import('./views/SettingsView').then((x) => ({ default: x.SettingsView })));
+const SupportView = lazy(() => import('./views/SupportView').then((x) => ({ default: x.SupportView })));
 const ImmersivePlayer = lazy(() =>
   import('./components/ImmersivePlayer').then((x) => ({ default: x.ImmersivePlayer }))
 );
@@ -54,6 +55,8 @@ const AppShell: React.FC = () => {
         return <LibraryView initialTab="liked" />;
       case 'playlist':
         return <PlaylistView />;
+      case 'support':
+        return <SupportView />;
       case 'settings':
         return <SettingsView />;
       default:
