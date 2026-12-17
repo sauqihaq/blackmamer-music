@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Blackmamer Music EQ",
+  "description": "Pakai equalizer Blackmamer Music untuk audio tab aktif. Klik ikon untuk menyalakan atau mematikan.",
+  "version": "1.0.0",
+  "minimum_chrome_version": "116",
+  "icons": { "32": "icon.png", "128": "icon-large.png" },
+  "permissions": ["activeTab", "tabCapture", "offscreen"],
+  "action": { "default_title": "Blackmamer Music · Aktifkan EQ tab", "default_icon": "icon.png" },
+  "background": { "service_worker": "worker.js" },
+  "content_scripts": [{
+    "matches": ["https://blackmamer-music.vercel.app/*"],
+    "js": ["controls.js"]
+  }],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'"
+  }
+}

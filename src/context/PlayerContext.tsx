@@ -1059,6 +1059,11 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     engineRef.current?.setEqualizer(eqEnabled, eqGains);
   }, [eqEnabled, eqGains]);
 
+  // The optional Chrome tab EQ only processes audio outside our native filter graph.
+  useEffect(() => {
+    document.documentElement.dataset.bmGains = !eqAvailable && eqEnabled ? eqGains.join(',') : '';
+  }, [eqAvailable, eqEnabled, eqGains]);
+
   const selectEqPreset = useCallback((name: Exclude<EqPresetName, 'Custom'>) => {
     const preset = EQ_PRESETS.find((p) => p.name === name);
     if (!preset) return;

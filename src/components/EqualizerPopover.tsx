@@ -53,6 +53,14 @@ export const EqualizerPopover: React.FC = () => {
     selectEqPreset,
     setEqBand,
   } = useEqualizer();
+  const [tabEq, setTabEq] = React.useState(() => document.documentElement.dataset.bmEq === 'on');
+  React.useEffect(() => {
+    const update = () => setTabEq(document.documentElement.dataset.bmEq === 'on');
+    window.addEventListener('bm-eq-status', update);
+    update();
+    return () => window.removeEventListener('bm-eq-status', update);
+  }, []);
+  const supported = eqAvailable || tabEq;
   const svgRef = useRef<SVGSVGElement | null>(null);
   const draggingIdx = useRef<number | null>(null);
 
@@ -96,16 +104,19 @@ export const EqualizerPopover: React.FC = () => {
         <div className="mb-3.5 flex items-center justify-between">
           <div>
             <h3 className="text-[15px] font-bold text-white">Equalizer</h3>
-            <p className={`mt-0.5 text-[11px] ${eqAvailable && eqEnabled ? 'text-emerald-300' : 'text-white/70'}`}>
-              {eqAvailable ? (eqEnabled ? 'Aktif · ' + eqPreset : 'Nonaktif') : 'Tidak aktif di lagu ini'}
+            <p className={`mt-0.5 text-[11px] ${supported && eqEnabled ? 'text-emerald-300' : 'text-white/70'}`}>
+              {!supported ? 'Tidak aktif di lagu ini' : !eqEnabled ? 'Nonaktif'
+                : (eqAvailable ? 'Aktif · ' : 'EQ tab aktif · ') + eqPreset}
             </p>
           </div>
           <GlassToggle checked={eqEnabled} onChange={setEqEnabled} label="Toggle Equalizer" />
         </div>
 
-        {!eqAvailable && (
+        {!supported && (
           <p className="mb-3 rounded-xl bg-white/10 px-3 py-2 text-[11px] leading-relaxed text-white/85">
-            {sourceName} memutar audio di luar equalizer. Pengaturan ini berlaku untuk file lokal dan stream yang mendukung EQ.
+            {sourceName} memutar audio di luar EQ bawaan. Di Chrome desktop, aktifkan{' '}
+            <a className="font-semibold text-white underline" href="/blackmamer-eq.zip" download>ekstensi Blackmamer EQ</a>{' '}
+            untuk memproses suara tab ini. Panduan ada di dalam ZIP.
           </p>
         )}
 
