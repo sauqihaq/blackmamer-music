@@ -105,6 +105,7 @@ export interface AvailableFile {
 }
 
 export interface DownloadCatalog {
+  version?: string;
   files: Partial<Record<BinaryPlatform, AvailableFile>>;
 }
 
@@ -168,6 +169,7 @@ export function fetchAvailableDownloads(): Promise<DownloadCatalog> {
       });
       if (!res.ok) return { files: {} };
       const data = (await res.json()) as {
+        version?: unknown;
         files?: Record<string, { url?: unknown; name?: unknown; size?: unknown }>;
       };
       const raw = data?.files && typeof data.files === 'object' ? data.files : {};
@@ -179,7 +181,8 @@ export function fetchAvailableDownloads(): Promise<DownloadCatalog> {
         const sizeLabel = typeof item.size === 'number' ? formatSize(item.size) : undefined;
         files[id] = { url: item.url, name, sizeLabel };
       }
-      return { files };
+      const version = typeof data?.version === 'string' && data.version.trim() ? data.version.trim() : undefined;
+      return { version, files };
     } catch {
       return { files: {} };
     }

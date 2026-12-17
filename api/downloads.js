@@ -53,6 +53,30 @@ async function probeFile(upstreamUrl, publicUrl, fileName) {
   }
 }
 
+async function fetchManifest(storeBase) {
+  if (!storeBase) return null;
+  try {
+    const res = await fetch(`${storeBase}/version.json`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const version = typeof data?.version === 'string' && /^[\d]+\.[\d]+\.[\d]+(?:-[\w.]+)?$/.test(data.version.trim())
+      ? data.version.trim()
+      : undefined;
+    if (!version) return null;
+    return {
+      version,
+      pubDate: typeof data?.pubDate === 'string' ? data.pubDate : undefined,
+      notes: typeof data?.notes === 'string' ? data.notes : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
     res.status(204).end();
@@ -67,19 +91,22 @@ export default async function handler(req, res) {
   const rawStore = (process.env.DOWNLOAD_STORE_URL || DEFAULT_STORE_URL).trim().replace(/\/+$/, '');
   const storeBase = isSafeHttpsUrl(rawStore) ? rawStore : '';
 
-  const entries = await Promise.all(
-    Object.entries(CATALOG).map(async ([platform, meta]) => {
-      const override = process.env[meta.envKey];
-      if (isSafeHttpsUrl(override)) {
-        const found = await probeFile(override.trim(), override.trim(), meta.file);
+  const [entries, manifest] = await Promise.all([
+    Promise.all(
+      Object.entries(CATALOG).map(async ([platform, meta]) => {
+        const override = process.env[meta.envKey];
+        if (isSafeHttpsUrl(override)) {
+          const found = await probeFile(override.trim(), override.trim(), meta.file);
+          return [platform, found];
+        }
+        if (!storeBase) return [platform, null];
+        const upstream = `${storeBase}/${meta.file}`;
+        const found = await probeFile(upstream, `/downloads/${meta.file}`, meta.file);
         return [platform, found];
-      }
-      if (!storeBase) return [platform, null];
-      const upstream = `${storeBase}/${meta.file}`;
-      const found = await probeFile(upstream, `/downloads/${meta.file}`, meta.file);
-      return [platform, found];
-    }),
-  );
+      }),
+    ),
+    fetchManifest(storeBase),
+  ]);
 
   const files = {};
   for (const [platform, item] of entries) {
@@ -92,5 +119,9 @@ export default async function handler(req, res) {
     hasAny ? 'public, s-maxage=60, stale-while-revalidate=300' : 'public, s-maxage=15, stale-while-revalidate=60',
   );
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.status(200).json({ files });
+  const payload = { files };
+  if (manifest?.version) payload.version = manifest.version;
+  if (manifest?.pubDate) payload.pubDate = manifest.pubDate;
+  if (manifest?.notes) payload.notes = manifest.notes;
+  res.status(200).json(payload);
 }

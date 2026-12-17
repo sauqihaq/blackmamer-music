@@ -163,6 +163,7 @@ function PackageDialog({
   const resolved = resolveDownload(id, catalog);
   const sizeText = resolved?.sizeLabel ?? info.size;
   const isIphoneChoice = id === 'pwa' || id === 'ios';
+  const displayVersion = !info.isPwa && catalog.version ? catalog.version : APP_VERSION;
 
   useEffect(() => {
     const node = ref.current!;
@@ -222,7 +223,7 @@ function PackageDialog({
           <div>
             <b>{info.requirements}</b>
             <small>
-              v{APP_VERSION} &nbsp;·&nbsp; {info.format} &nbsp;·&nbsp; {sizeText}
+              v{displayVersion} &nbsp;·&nbsp; {info.format} &nbsp;·&nbsp; {sizeText}
             </small>
           </div>
         </div>
@@ -370,6 +371,7 @@ function App() {
 
   const hasAnyBinary = binaryDevices.some((id) => Boolean(resolveDownload(id, catalog)));
   const preferredResolved = preferred ? resolveDownload(preferred, catalog) : undefined;
+  const heroVersion = catalog.version ?? APP_VERSION;
 
   const anchor = (id: string, label: string) => (
     <a href={'#' + id} aria-current={active === id ? 'location' : undefined} onClick={() => setMenu(false)}>
@@ -406,7 +408,7 @@ function App() {
           <div className="copy">
             <div className="version">
               <span />
-              Versi {APP_VERSION} <i /> {hasAnyBinary ? 'Tersedia untuk diunduh' : 'PWA aktif · Installer menyusul'}
+              Versi {heroVersion} <i /> {hasAnyBinary ? 'Tersedia untuk diunduh' : 'PWA aktif · Installer menyusul'}
             </div>
             <h1>
               Blackmamer

@@ -40,8 +40,15 @@ test('downloads API handles OPTIONS and rejects non-GET methods', async () => {
 test('downloads API returns only verified binary files as same-origin /downloads URLs', async () => {
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
-    assert.equal(init.method, 'HEAD');
     const s = String(url);
+    if (s.endsWith('/version.json')) {
+      assert.equal(init.method, 'GET');
+      return new Response(JSON.stringify({ version: '1.2.3', pubDate: '2026-12-17T10:00:00Z' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    assert.equal(init.method, 'HEAD');
     if (s.endsWith('.exe')) {
       return new Response(null, {
         status: 200,
@@ -61,6 +68,8 @@ test('downloads API returns only verified binary files as same-origin /downloads
     await handler({ method: 'GET' }, res);
     assert.equal(res.statusCode, 200);
     assert.deepEqual(res.body, {
+      version: '1.2.3',
+      pubDate: '2026-12-17T10:00:00Z',
       files: {
         windows: {
           url: '/downloads/Blackmamer-Music-Windows-x64.exe',

@@ -6,6 +6,7 @@ const ALLOWED_FILES = new Map([
   ['Blackmamer-Music-Android-arm64.apk', 'application/vnd.android.package-archive'],
   ['Blackmamer-Music-Windows-x64.exe', 'application/vnd.microsoft.portable-executable'],
   ['Blackmamer-Music-iOS-unsigned.ipa', 'application/octet-stream'],
+  ['version.json', 'application/json; charset=utf-8'],
 ]);
 
 const token = process.env.DOWNLOADS_BLOB_READ_WRITE_TOKEN;
