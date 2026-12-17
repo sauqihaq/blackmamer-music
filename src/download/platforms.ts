@@ -1,6 +1,9 @@
 export const portable = import.meta.env.MODE === 'portable';
 export const PWA_URL = 'https://blackmamer-music.vercel.app/';
 export const webPlayer = portable ? PWA_URL : '/';
+export const SOURCE_JSON_URL = 'https://blackmamer-music.vercel.app/downloads/apps.json';
+export const SIDESTORE_ADD_URL = `sidestore://source?url=${encodeURIComponent(SOURCE_JSON_URL)}`;
+export const ALTSTORE_ADD_URL = `altstore://source?url=${encodeURIComponent(SOURCE_JSON_URL)}`;
 const DOWNLOADS_API_URL = '/api/downloads';
 
 export interface PlatformInfo {
@@ -83,14 +86,13 @@ export const platforms: Record<Platform, PlatformInfo> = {
     requirements: 'iOS 14+ · ARM64',
     file: 'Blackmamer-Music-iOS-unsigned.ipa',
     url: import.meta.env.VITE_DOWNLOAD_IPA,
-    note: 'IPA ini belum ditandatangani (unsigned), jadi tidak bisa dipasang langsung dari Safari. Gratis dipasang memakai Apple ID biasa (maks. 3 app aktif, perlu refresh tiap 7 hari). Mau yang simpel tanpa expired? Pilih iPhone · PWA.',
+    note: 'IPA ini belum ditandatangani (unsigned), jadi tidak bisa dipasang langsung dari Safari — alat sideload akan menandatanganinya memakai Apple ID kamu sendiri (gratis, maks. 3 app aktif, refresh tiap 7 hari). Mau yang simpel tanpa expired? Pilih iPhone · PWA.',
     steps: [
-      'Unduh file Blackmamer-Music-iOS-unsigned.ipa di PC/Mac (atau langsung di iPhone jika sudah memakai SideStore).',
-      'Siapkan alat sideload resmi: Sideloadly atau AltStore di Windows/Mac (hubungkan iPhone via kabel USB), atau SideStore jika ingin refresh lewat Wi-Fi tanpa PC setelah pemasangan awal.',
-      'Masukkan file .ipa lalu login memakai Apple ID biasa (gratis) untuk menandatangani dan memasang Blackmamer Music ke iPhone.',
+      'Cara paling praktis (SideStore / AltStore): ketuk "Tambah ke SideStore" atau "Tambah ke AltStore" di bawah (atau salin link apps.json) agar Blackmamer Music otomatis masuk katalog dan mendapat tombol Update tiap versi baru rilis.',
+      'Cara manual (Sideloadly / 3uTools): unduh file .ipa di bawah, lalu buka Sideloadly atau 3uTools (Toolbox → IPA Signature) di Windows/Mac, masukkan file .ipa, dan login memakai Apple ID biasa (gratis) untuk sign & pasang ke iPhone.',
       'Setelah terpasang, buka Pengaturan (Settings) → Umum (General) → Manajemen VPN & Perangkat (VPN & Device Management) → pilih email Apple ID kamu → ketuk Percayai (Trust).',
       'Khusus iOS 16 ke atas, aktifkan Mode Pengembang (Developer Mode) di Pengaturan → Privasi & Keamanan (Privacy & Security) jika diminta, lalu restart iPhone.',
-      'Lakukan refresh tiap 7 hari sekali (bisa otomatis lewat AltServer/SideStore saat satu Wi-Fi) agar aplikasi tetap bisa dibuka.',
+      'Lakukan refresh tiap 7 hari sekali (bisa otomatis lewat SideStore/AltServer saat satu Wi-Fi) agar aplikasi tetap bisa dibuka.',
     ],
   },
 };

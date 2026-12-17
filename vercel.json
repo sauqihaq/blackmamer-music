@@ -56,6 +56,7 @@
       "source": "/downloads/Blackmamer-Music-iOS-unsigned.ipa",
       "destination": "https://v0y38aj3vszzj5zj.public.blob.vercel-storage.com/Blackmamer-Music-iOS-unsigned.ipa"
     },
+    { "source": "/downloads/apps.json", "destination": "/api/apps-json" },
     {
       "source": "/downloads/version.json",
       "destination": "https://v0y38aj3vszzj5zj.public.blob.vercel-storage.com/version.json"

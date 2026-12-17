@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { APP_VERSION } from '../data/defaultCatalog';
 import {
+  ALTSTORE_ADD_URL,
   binaryDevices,
   detectPlatform,
   devices,
@@ -23,8 +24,11 @@ import {
   isIosDevice,
   needsCatalogLookup,
   platforms,
+  portable,
   PWA_URL,
   resolveDownload,
+  SIDESTORE_ADD_URL,
+  SOURCE_JSON_URL,
   type DownloadCatalog,
   type Platform,
   webPlayer,
@@ -157,7 +161,7 @@ function PackageDialog({
   select: (id: Platform, guide: boolean) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'pwa' | 'source' | null>(null);
   const { id, guide } = sheet;
   const info = platforms[id];
   const resolved = resolveDownload(id, catalog);
@@ -172,16 +176,16 @@ function PackageDialog({
   }, []);
 
   useEffect(() => {
-    setCopied(false);
+    setCopied(null);
   }, [id]);
 
-  const copySafariLink = async () => {
+  const copyLink = async (kind: 'pwa' | 'source', text: string, fallbackPrompt: string) => {
     try {
-      await navigator.clipboard.writeText(PWA_URL);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2200);
+      await navigator.clipboard.writeText(text);
+      setCopied(kind);
+      window.setTimeout(() => setCopied((prev) => (prev === kind ? null : prev)), 2200);
     } catch {
-      window.prompt('Salin link ini lalu buka di Safari:', PWA_URL);
+      window.prompt(fallbackPrompt, text);
     }
   };
 
@@ -249,8 +253,11 @@ function PackageDialog({
               </a>
             )}
             <div className="action-row">
-              <button className="pill outline action-sub" onClick={copySafariLink}>
-                {copied ? (
+              <button
+                className="pill outline action-sub"
+                onClick={() => void copyLink('pwa', PWA_URL, 'Salin link ini lalu buka di Safari:')}
+              >
+                {copied === 'pwa' ? (
                   <>
                     <Check size={16} /> Link tersalin
                   </>
@@ -266,15 +273,49 @@ function PackageDialog({
             </div>
           </div>
         ) : resolved ? (
-          <a
-            className="pill primary action"
-            download={resolved.file}
-            href={resolved.url}
-            rel={resolved.url.startsWith('https://') ? 'noopener noreferrer' : undefined}
-          >
-            <Download size={18} />
-            Download {info.format} · {sizeText}
-          </a>
+          <div className="action-stack">
+            <a
+              className="pill primary action"
+              download={resolved.file}
+              href={resolved.url}
+              rel={resolved.url.startsWith('https://') ? 'noopener noreferrer' : undefined}
+            >
+              <Download size={18} />
+              Download {info.format} · {sizeText}
+            </a>
+            {id === 'ios' && !portable && (
+              <>
+                <div className="action-row">
+                  <a className="pill outline action-sub" href={SIDESTORE_ADD_URL}>
+                    Tambah ke SideStore <ArrowUpRight size={15} />
+                  </a>
+                  <a className="pill outline action-sub" href={ALTSTORE_ADD_URL}>
+                    Tambah ke AltStore <ArrowUpRight size={15} />
+                  </a>
+                </div>
+                <button
+                  className="pill outline action-sub"
+                  onClick={() =>
+                    void copyLink(
+                      'source',
+                      SOURCE_JSON_URL,
+                      'Salin URL source ini lalu tempel di SideStore / AltStore:',
+                    )
+                  }
+                >
+                  {copied === 'source' ? (
+                    <>
+                      <Check size={15} /> Link source tersalin
+                    </>
+                  ) : (
+                    <>
+                      <Copy size={15} /> Salin link Source (apps.json)
+                    </>
+                  )}
+                </button>
+              </>
+            )}
+          </div>
         ) : (
           <div className="release-info">
             <p>

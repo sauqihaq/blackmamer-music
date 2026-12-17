@@ -30,19 +30,42 @@ function isSafeHttpsUrl(value) {
   }
 }
 
+function parseContentRangeTotal(header) {
+  if (typeof header !== 'string') return 0;
+  const match = header.match(/\/(\d+)$/);
+  if (!match) return 0;
+  const total = Number.parseInt(match[1], 10);
+  return Number.isFinite(total) && total > 0 ? total : 0;
+}
+
 async function probeFile(upstreamUrl, publicUrl, fileName) {
   try {
     const res = await fetch(upstreamUrl, {
       method: 'HEAD',
       redirect: 'follow',
+      headers: { 'Accept-Encoding': 'identity' },
       signal: AbortSignal.timeout(4000),
     });
     if (!res.ok) return null;
     const contentType = (res.headers.get('content-type') || '').toLowerCase();
     if (contentType.startsWith('text/html')) return null;
     const rawLen = res.headers.get('content-length');
-    const size = rawLen ? Number.parseInt(rawLen, 10) : 0;
+    let size = rawLen ? Number.parseInt(rawLen, 10) : 0;
     if (rawLen && (!Number.isFinite(size) || size <= 0)) return null;
+    if (!size) {
+      const rangeRes = await fetch(upstreamUrl, {
+        method: 'GET',
+        redirect: 'follow',
+        headers: { Range: 'bytes=0-0', 'Accept-Encoding': 'identity' },
+        signal: AbortSignal.timeout(4000),
+      });
+      const contentRange = rangeRes.headers.get('content-range');
+      const status = rangeRes.status;
+      await rangeRes.body?.cancel().catch(() => {});
+      if (status === 206) {
+        size = parseContentRangeTotal(contentRange);
+      }
+    }
     return {
       url: publicUrl,
       name: fileName,

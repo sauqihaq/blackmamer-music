@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import handler from '../api/downloads.js';
+import appsJsonHandler from '../api/apps-json.js';
 
 function createRes() {
   const headers = {};
@@ -103,5 +104,57 @@ test('download page source and public version.json do not expose GitHub links', 
     const text = readFileSync(resolve(rel), 'utf8').toLowerCase();
     assert.ok(!text.includes('github'), `Unexpected github reference in ${rel}`);
     assert.ok(!text.includes('sauqihaq'), `Unexpected username reference in ${rel}`);
+  }
+});
+
+test('apps.json API handles OPTIONS/POST and builds valid AltStore/SideStore source with Range fallback', async () => {
+  const optRes = createRes();
+  await appsJsonHandler({ method: 'OPTIONS' }, optRes);
+  assert.equal(optRes.statusCode, 204);
+
+  const postRes = createRes();
+  await appsJsonHandler({ method: 'POST' }, postRes);
+  assert.equal(postRes.statusCode, 405);
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const s = String(url);
+    if (s.includes('/version.json')) {
+      return new Response(JSON.stringify({ version: '1.0.1', pubDate: '2026-12-17T12:59:04Z', notes: 'Fix HP' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    if (init.method === 'HEAD') {
+      return new Response(null, { status: 200, headers: { 'content-type': 'application/octet-stream' } });
+    }
+    return new Response(new Uint8Array([80]), {
+      status: 206,
+      headers: { 'content-range': 'bytes 0-0/2575967', 'content-length': '1' },
+    });
+  };
+  try {
+    const res = createRes();
+    await appsJsonHandler({ method: 'GET' }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.headers['content-disposition'], 'inline');
+    assert.equal(res.body.identifier, 'com.blackmamer.music.source');
+    assert.equal(res.body.apps.length, 1);
+    const app = res.body.apps[0];
+    assert.equal(app.bundleIdentifier, 'com.blackmamer.music');
+    assert.deepEqual(app.appPermissions, { entitlements: [], privacy: {} });
+    assert.deepEqual(app.versions[0], {
+      version: '1.0.1',
+      buildVersion: '1.0.1',
+      date: '2026-12-17T12:59:04Z',
+      localizedDescription: 'Fix HP',
+      downloadURL: 'https://blackmamer-music.vercel.app/downloads/Blackmamer-Music-iOS-unsigned.ipa?v=1.0.1',
+      size: 2575967,
+      minOSVersion: '14.0',
+    });
+    const raw = JSON.stringify(res.body).toLowerCase();
+    assert.ok(!raw.includes('github') && !raw.includes('sauqihaq'));
+  } finally {
+    globalThis.fetch = origFetch;
   }
 });
