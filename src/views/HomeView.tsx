@@ -76,7 +76,7 @@ export const HomeView: React.FC = () => {
     return (
       <section>
         <div className="mb-3 flex items-baseline justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <h2 className="text-glass-shadow text-[16px] font-bold text-white">{title}</h2>
             <p className="text-glass-shadow text-[11px] text-white/75">{subtitle}</p>
           </div>
@@ -87,7 +87,7 @@ export const HomeView: React.FC = () => {
                 setChartTab(tabTarget);
                 document.getElementById('home-top-charts')?.scrollIntoView({ behavior: 'smooth' });
               }}
-              className="text-glass-shadow cursor-pointer text-xs font-semibold text-white/80 hover:text-white"
+              className="text-glass-shadow shrink-0 cursor-pointer text-xs font-semibold text-white/80 hover:text-white"
             >
               Lihat chart
             </button>
@@ -146,7 +146,7 @@ export const HomeView: React.FC = () => {
   const viralIds = charts.viralId.map((t) => t.id);
 
   return (
-    <div className="space-y-6 pb-8">
+    <div className="min-w-0 space-y-6 pb-8">
       <input
         ref={folderRef}
         type="file"
@@ -164,9 +164,9 @@ export const HomeView: React.FC = () => {
       {/* Featured #1 Viral Indonesia Hero Banner */}
       <SpotlightTiltCard
         disabled={settings.liteGlass}
-        className="flex flex-col-reverse items-start justify-between gap-4 rounded-[26px] p-5 sm:flex-row sm:items-center sm:p-7"
+        className="flex w-full min-w-0 flex-col-reverse items-start justify-between gap-4 overflow-hidden rounded-[26px] p-5 sm:flex-row sm:items-center sm:p-7"
       >
-        <div className="min-w-0 flex-1">
+        <div className="w-full min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-glass-shadow text-[11px] font-bold tracking-[0.16em] text-white/90 uppercase">
               {hasCharts ? '#1 Viral Indonesia' : 'Featured'}
@@ -177,7 +177,7 @@ export const HomeView: React.FC = () => {
               </span>
             )}
           </div>
-          <h1 className="text-glass-shadow mt-1.5 truncate text-3xl font-bold tracking-tight text-white sm:text-4xl">
+          <h1 className="text-glass-shadow mt-1.5 line-clamp-2 break-words text-2xl leading-tight font-bold tracking-tight text-white sm:line-clamp-none sm:truncate sm:text-4xl">
             {featured.title}
           </h1>
           <p className="text-glass-shadow mt-1 truncate text-sm text-white/85">
@@ -245,15 +245,15 @@ export const HomeView: React.FC = () => {
 
       {/* Sedang Naik / Terakhir Diputar (single balanced 3-pill row keeping vinyl visible) */}
       <section>
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-glass-shadow text-[16px] font-bold text-white">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="text-glass-shadow min-w-0 truncate text-[16px] font-bold text-white">
             {recentTracks.length >= 3 ? 'Terakhir Diputar' : 'Sedang Viral Hari Ini'}
           </h2>
           <button
             type="button"
             onClick={() => void refreshCharts(true)}
             disabled={loadingCharts}
-            className="text-glass-shadow inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-white/80 hover:text-white"
+            className="text-glass-shadow inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-semibold text-white/80 hover:text-white"
           >
             <RefreshCw size={12} className={loadingCharts ? 'animate-spin' : ''} />
             {loadingCharts ? 'Memuat...' : 'Refresh Chart'}
@@ -267,7 +267,7 @@ export const HomeView: React.FC = () => {
                 key={track.id}
                 type="button"
                 onClick={() => (currentTrack?.id === track.id ? togglePlay() : playTrack(track))}
-                className="glass-card glass-spotlight group flex h-[56px] cursor-pointer items-center gap-3 rounded-full p-2 pr-4 text-left"
+                className="glass-card glass-spotlight group flex h-[56px] w-full min-w-0 cursor-pointer items-center gap-3 rounded-full p-2 pr-4 text-left"
               >
                 <img
                   src={track.cover}
@@ -315,7 +315,7 @@ export const HomeView: React.FC = () => {
             ))}
           </div>
         </div>
-        <div className="glass-panel rounded-[24px] p-2">
+        <div className="glass-panel min-w-0 rounded-[24px] p-2">
           {loadingCharts && displayChart.length === 0 ? (
             <p className="py-8 text-center text-xs text-white/75">Memuat chart resmi...</p>
           ) : (
@@ -330,7 +330,7 @@ export const HomeView: React.FC = () => {
           )}
         </div>
         {hasCharts && (
-          <p className="text-glass-shadow mt-2 px-2 text-[11px] text-white/70">
+          <p className="text-glass-shadow mt-2 break-words px-2 text-[11px] text-white/70">
             Daftar chart diambil dari Apple iTunes &amp; Deezer. Saat diklik, lagu otomatis diputar <strong>full lewat YouTube resmi</strong> (jika <code>YOUTUBE_API_KEY</code> gratis sudah dipasang di Vercel; hasil disimpan di cache biar hemat kuota) — atau fallback ke preview 30 dtk / Paste Link manual.
           </p>
         )}

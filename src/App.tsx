@@ -81,16 +81,17 @@ const AppShell: React.FC = () => {
         <Titlebar />
         <MobileHeader />
 
-        <div className="flex min-h-0 flex-1 gap-4 px-3 pb-3 md:px-4">
+        <div className="flex min-h-0 min-w-0 flex-1 gap-4 px-3 pb-3 md:px-4">
           <Sidebar />
 
-          <main className="glass-scroll min-h-0 flex-1 overflow-y-auto px-0.5 pt-0.5 pb-36 md:px-1 md:pb-2">
+          <main className="glass-scroll min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-0.5 pt-0.5 pb-36 md:px-1 md:pb-2">
             <Suspense fallback={<div className="h-32" />}>
               <m.div
                 key={view}
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.2, ease: 'easeOut' }}
+                className="w-full min-w-0"
               >
                 {renderView()}
               </m.div>
@@ -126,7 +127,7 @@ const AppShell: React.FC = () => {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className={`glass-panel-strong pointer-events-none fixed bottom-28 left-1/2 z-[90] -translate-x-1/2 rounded-full px-4 py-2 text-xs font-semibold md:bottom-24 ${
+            className={`glass-panel-strong pointer-events-none fixed bottom-28 left-1/2 z-[90] max-w-[calc(100vw-2rem)] -translate-x-1/2 truncate rounded-full px-4 py-2 text-xs font-semibold md:bottom-24 ${
               toast.tone === 'error' ? 'border-red-400/50 text-red-200' : 'text-white'
             }`}
           >

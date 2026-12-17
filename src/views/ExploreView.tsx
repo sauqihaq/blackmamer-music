@@ -71,12 +71,12 @@ export const ExploreView: React.FC = () => {
   return (
     <div className="space-y-6 pb-8">
       {/* SoundCloud Spotlight */}
-      <div className="glass-panel flex flex-col items-start justify-between gap-4 rounded-[26px] p-5 sm:flex-row sm:items-center sm:p-6">
-        <div className="flex items-start gap-3.5">
+      <div className="glass-panel flex flex-col items-start justify-between gap-4 overflow-hidden rounded-[26px] p-5 sm:flex-row sm:items-center sm:p-6">
+        <div className="flex w-full min-w-0 items-start gap-3.5 sm:w-auto">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-orange-500/25 text-orange-200 ring-1 ring-orange-300/35">
             <Cloud size={22} />
           </div>
-          <div>
+          <div className="min-w-0">
             <h2 className="text-glass-shadow text-lg font-bold text-white">SoundCloud Bridge</h2>
             <p className="text-xs text-white/80">
               Tempel link lagu/playlist SoundCloud publik untuk streaming langsung (termasuk remix &amp; unreleased) lengkap dengan lirik LRCLIB.

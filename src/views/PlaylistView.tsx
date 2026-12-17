@@ -33,13 +33,13 @@ export const PlaylistView: React.FC = () => {
 
   return (
     <div className="space-y-5 pb-8">
-      <div className="glass-panel flex flex-col gap-5 rounded-[26px] p-6 sm:flex-row sm:items-end">
+      <div className="glass-panel flex flex-col gap-5 overflow-hidden rounded-[26px] p-6 sm:flex-row sm:items-end">
         <img
           src={playlist.cover}
           alt={playlist.name}
           className="h-36 w-36 shrink-0 rounded-[20px] border border-white/35 object-cover shadow-xl"
         />
-        <div className="min-w-0 flex-1">
+        <div className="w-full min-w-0 flex-1">
           <div className="mb-2 flex items-center gap-2">
             <GlassCircleButton size="xs" label="Back" onClick={() => setView('library')}>
               <ArrowLeft size={12} />
@@ -48,7 +48,7 @@ export const PlaylistView: React.FC = () => {
               Playlist
             </span>
           </div>
-          <h1 className="text-glass-shadow truncate text-3xl font-bold text-white">
+          <h1 className="text-glass-shadow line-clamp-2 break-words text-2xl leading-tight font-bold text-white sm:line-clamp-none sm:truncate sm:text-3xl">
             {playlist.name}
           </h1>
           {playlist.description && (

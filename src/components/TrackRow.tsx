@@ -39,7 +39,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({ track, index, queueIds, onRe
   return (
     <div
       onClick={handleRowClick}
-      className={`group relative flex cursor-pointer items-center gap-3 rounded-2xl border px-3 py-2 transition ${
+      className={`group relative flex min-w-0 cursor-pointer items-center gap-3 rounded-2xl border px-3 py-2 transition ${
         isCurrent
           ? 'glass-card border-white/45 bg-white/15'
           : 'border-transparent hover:border-white/25 hover:bg-black/28'
@@ -67,34 +67,34 @@ export const TrackRow: React.FC<TrackRowProps> = ({ track, index, queueIds, onRe
         <p className="text-glass-shadow truncate text-[13.5px] font-semibold text-white">
           {track.title}
         </p>
-        <p className="flex items-center gap-1.5 truncate text-[11.5px] text-white/75">
+        <p className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-white/75">
           {track.source === 'chart' && track.isPreview && (
-            <span className="inline-flex items-center rounded-full bg-white/15 px-1.5 py-0.2 text-[9px] font-semibold text-white/90">
+            <span className="inline-flex shrink-0 items-center rounded-full bg-white/15 px-1.5 py-0.2 text-[9px] font-semibold text-white/90">
               30s
             </span>
           )}
           {track.source === 'youtube' && (
-            <span className="inline-flex items-center gap-0.5 rounded-full bg-red-500/25 px-1.5 py-0.2 text-[9.5px] font-semibold text-red-200">
+            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-red-500/25 px-1.5 py-0.2 text-[9.5px] font-semibold text-red-200">
               <PlaySquare size={9} /> YT
             </span>
           )}
           {track.source === 'soundcloud' && (
-            <span className="inline-flex items-center gap-0.5 rounded-full bg-orange-500/25 px-1.5 py-0.2 text-[9.5px] font-semibold text-orange-200">
+            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-orange-500/25 px-1.5 py-0.2 text-[9.5px] font-semibold text-orange-200">
               <Cloud size={9} /> SC
             </span>
           )}
           {track.source === 'audius' && (
-            <span className="inline-flex items-center gap-0.5 rounded-full bg-white/15 px-1.5 py-0.2 text-[9.5px] font-semibold text-white/90">
+            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-white/15 px-1.5 py-0.2 text-[9.5px] font-semibold text-white/90">
               <Radio size={9} /> Audius
             </span>
           )}
           {track.source === 'subsonic' && (
-            <span className="inline-flex items-center gap-0.5 rounded-full bg-white/15 px-1.5 py-0.2 text-[9.5px] font-semibold text-white/90">
+            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-white/15 px-1.5 py-0.2 text-[9.5px] font-semibold text-white/90">
               <Server size={9} /> Server
             </span>
           )}
           {track.source === 'local' && (
-            <span className="inline-flex items-center gap-0.5 rounded-full bg-white/15 px-1.5 py-0.2 text-[9.5px] font-semibold text-white/90">
+            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-white/15 px-1.5 py-0.2 text-[9.5px] font-semibold text-white/90">
               <HardDrive size={9} /> Local
             </span>
           )}
@@ -104,7 +104,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({ track, index, queueIds, onRe
 
       <span className="hidden text-xs text-white/65 sm:inline">{track.genre}</span>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1.5">
         {track.isPreview && (
           <button
             type="button"

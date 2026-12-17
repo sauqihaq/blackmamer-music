@@ -500,8 +500,8 @@ export const SearchView: React.FC = () => {
       {!ql ? (
         <div className="space-y-5">
           {/* Quick 1-click free link import strip */}
-          <div className="glass-panel flex flex-col items-start justify-between gap-3 rounded-[24px] p-4 sm:flex-row sm:items-center">
-            <div className="min-w-0">
+          <div className="glass-panel flex flex-col items-start justify-between gap-3 overflow-hidden rounded-[24px] p-4 sm:flex-row sm:items-center">
+            <div className="w-full min-w-0">
               <p className="text-xs font-bold text-white">Punya link remix SoundCloud atau YouTube?</p>
               <p className="mt-0.5 text-[11px] text-white/75">
                 Salin link lagu dari SoundCloud/YouTube lalu klik <strong>Paste &amp; Play</strong> — 100% gratis tanpa API key.

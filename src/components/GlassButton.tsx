@@ -176,7 +176,7 @@ export const SpotlightTiltCard: React.FC<SpotlightTiltCardProps> = ({
         transition: 'transform 180ms ease-out, border-color 180ms ease, box-shadow 180ms ease',
         ...style,
       }}
-      className={`glass-card glass-spotlight ${className}`}
+      className={`glass-card glass-spotlight min-w-0 overflow-hidden ${className}`}
       {...rest}
     >
       {children}
