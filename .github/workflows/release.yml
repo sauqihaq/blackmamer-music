@@ -153,26 +153,33 @@ jobs:
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
           KEYSTORE="$RUNNER_TEMP/blackmamer-release.keystore"
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
+            if [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+              echo "ANDROID_KEYSTORE_BASE64 is set but ANDROID_KEYSTORE_PASSWORD is missing." >&2
+              exit 1
+            fi
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE"
             KS_PASS="$ANDROID_KEYSTORE_PASSWORD"
             KEY_ALIAS="${ANDROID_KEY_ALIAS:-blackmamer}"
             KEY_PASS="${ANDROID_KEY_PASSWORD:-$KS_PASS}"
+            echo "Signing Android APK with permanent release keystore (alias=$KEY_ALIAS)."
           else
-            KS_PASS="blackmamer-test-keystore"
+            export KS_PASS="blackmamer-test-keystore"
             KEY_ALIAS="blackmamer-test"
-            KEY_PASS="$KS_PASS"
+            export KEY_PASS="$KS_PASS"
+            echo "WARNING: Signing Android APK with ephemeral test keystore; in-place updates will not work."
             keytool -genkeypair -keystore "$KEYSTORE" -storetype PKCS12 \
               -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass "$KS_PASS" -keypass "$KEY_PASS" \
+              -storepass:env KS_PASS \
               -dname "CN=Blackmamer Music, OU=Studio, O=Blackmamer, C=ID"
           fi
+          export KS_PASS KEY_PASS
 
           ALIGNED="$RUNNER_TEMP/aligned.apk"
           if ! "$BUILD_TOOLS/zipalign" -P 16 -f 4 "$APK_SRC" "$ALIGNED" 2>/dev/null; then
             "$BUILD_TOOLS/zipalign" -p -f 4 "$APK_SRC" "$ALIGNED"
           fi
           "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" \
-            --ks-pass "pass:$KS_PASS" --ks-key-alias "$KEY_ALIAS" --key-pass "pass:$KEY_PASS" \
+            --ks-pass "env:KS_PASS" --ks-key-alias "$KEY_ALIAS" --key-pass "env:KEY_PASS" \
             --out "Blackmamer-Music-Android-arm64.apk" "$ALIGNED"
           "$BUILD_TOOLS/apksigner" verify "Blackmamer-Music-Android-arm64.apk"
 
@@ -258,8 +265,8 @@ jobs:
             "notes": "Release v$VER of Blackmamer Music.",
             "catalogUrl": "https://blackmamer-music.vercel.app/catalog.json",
             "downloads": {
-              "windows": "https://blackmamer-music.vercel.app/downloads/Blackmamer-Music-Windows-x64.exe",
-              "android": "https://blackmamer-music.vercel.app/downloads/Blackmamer-Music-Android-arm64.apk",
+              "windows": "https://blackmamer-music.vercel.app/downloads/Blackmamer-Music-Windows-x64.exe?v=$VER",
+              "android": "https://blackmamer-music.vercel.app/downloads/Blackmamer-Music-Android-arm64.apk?v=$VER",
               "ios": "https://blackmamer-music.vercel.app/download"
             }
           }

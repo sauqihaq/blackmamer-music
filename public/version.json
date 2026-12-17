@@ -1,7 +1,7 @@
 {
-  "version": "1.0.0",
-  "pubDate": "2026-12-17T00:00:00Z",
-  "notes": "Initial release of Blackmamer Music with liquid-glass UI, built-in tracks, 5-band EQ, crossfade, SoundCloud integration, and auto-updates.",
+  "version": "1.0.1",
+  "pubDate": "2026-12-17T12:25:00Z",
+  "notes": "Perbaikan tampilan layar HP (judul hero tidak terpotong), banner update dengan safe-area, dan dukungan update Android menimpa langsung tanpa hapus data.",
   "catalogUrl": "/catalog.json",
   "downloads": {
     "windows": "https://blackmamer-music.vercel.app/download",

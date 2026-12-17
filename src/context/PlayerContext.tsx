@@ -30,7 +30,7 @@ import { fetchSyncedLyrics } from '../services/lrclib';
 import { isTauri, listenDeepLinks, listenDesktopEvents, scanNativeMusicFolder } from '../services/platform';
 import { parseIncomingShare, parseIncomingShareUrl, type IncomingSharePayload } from '../services/share';
 import { DEFAULT_SETTINGS, loadPersistedState, savePersistedState } from '../services/storage';
-import { checkForUpdates } from '../services/updater';
+import { checkForUpdates, checkForUpdatesIfStale } from '../services/updater';
 import type {
   AppSettings,
   AppView,
@@ -459,7 +459,14 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     void refreshSubsonic();
     if (settings.autoCheckUpdates) {
       const t = window.setTimeout(() => void checkForUpdates(true), 2500);
-      return () => window.clearTimeout(t);
+      const onVisible = () => {
+        if (document.visibilityState === 'visible') checkForUpdatesIfStale();
+      };
+      document.addEventListener('visibilitychange', onVisible);
+      return () => {
+        window.clearTimeout(t);
+        document.removeEventListener('visibilitychange', onVisible);
+      };
     }
   }, [refreshCharts, refreshRemoteCatalog, refreshSubsonic, settings.autoCheckUpdates]);
 

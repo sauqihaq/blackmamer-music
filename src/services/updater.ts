@@ -67,13 +67,34 @@ export function registerPwaAutoUpdater(): void {
   });
 }
 
+const DEFAULT_NATIVE_MANIFEST = 'https://blackmamer-music.vercel.app/downloads/version.json';
+const RESUME_CHECK_INTERVAL_MS = 30 * 60 * 1000;
+let lastCheckedAt = 0;
+
 function getManifestUrl(): string {
   const envUrl = import.meta.env.VITE_UPDATE_MANIFEST_URL as string | undefined;
   if (envUrl && !envUrl.includes('YOUR_GITHUB_USER')) return envUrl;
-  return isTauri() ? '' : '/version.json';
+  return isTauri() ? DEFAULT_NATIVE_MANIFEST : '/version.json';
+}
+
+function appendQueryParam(url: string, key: string, value: string): string {
+  try {
+    const parsed = new URL(url, window.location.origin);
+    if (!parsed.searchParams.has(key)) parsed.searchParams.set(key, value);
+    return /^https?:\/\//i.test(url) ? parsed.toString() : `${parsed.pathname}${parsed.search}`;
+  } catch {
+    const sep = url.includes('?') ? '&' : '?';
+    return `${url}${sep}${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
+  }
+}
+
+export function checkForUpdatesIfStale(): void {
+  if (Date.now() - lastCheckedAt < RESUME_CHECK_INTERVAL_MS) return;
+  void checkForUpdates(true);
 }
 
 export async function checkForUpdates(silent = false): Promise<UpdateStatus> {
+  lastCheckedAt = Date.now();
   if (!silent) setStatus({ state: 'checking' });
 
   const kind = getPlatformKind();
@@ -130,16 +151,18 @@ export async function checkForUpdates(silent = false): Promise<UpdateStatus> {
   }
 
   try {
-    const res = await fetch(manifestUrl, { cache: 'no-cache' });
+    const freshUrl = appendQueryParam(manifestUrl, 't', String(Math.floor(Date.now() / 60000)));
+    const res = await fetch(freshUrl, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as RemoteVersionManifest;
     if (data.version && compareSemver(data.version, APP_VERSION) > 0) {
-      const downloadUrl =
+      const rawUrl =
         kind === 'android'
           ? data.downloads?.android
           : kind === 'ios'
           ? data.downloads?.ios
           : data.downloads?.windows;
+      const downloadUrl = rawUrl && kind === 'android' ? appendQueryParam(rawUrl, 'v', data.version) : rawUrl;
 
       const status: UpdateStatus = {
         state: 'available',

@@ -21,7 +21,7 @@ export const UpdateBanner: React.FC = () => {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -14, scale: 0.96 }}
           transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-          className="glass-panel-strong fixed top-4 right-4 z-[80] flex max-w-sm items-center gap-3 rounded-2xl px-4 py-3"
+          className="glass-panel-strong fixed top-[calc(var(--safe-top)+0.75rem)] right-3 left-3 z-[80] flex items-center gap-3 rounded-2xl px-4 py-3 md:top-4 md:right-4 md:left-auto md:w-full md:max-w-sm"
         >
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white">
             {status.state === 'ready' ? (
@@ -34,17 +34,19 @@ export const UpdateBanner: React.FC = () => {
             {status.state === 'available' && (
               <>
                 <p className="text-xs font-semibold text-white">
-                  Update v{status.version} available
+                  Update v{status.version} tersedia
                 </p>
                 <p className="truncate text-[11px] text-white/75">
-                  {status.notes || 'New improvements & fixes ready.'}
+                  {status.kind === 'download'
+                    ? 'Ketuk Unduh lalu Instal untuk memperbarui.'
+                    : status.notes || 'Perbaikan & peningkatan terbaru siap dipasang.'}
                 </p>
               </>
             )}
             {status.state === 'downloading' && (
               <>
                 <p className="text-xs font-semibold text-white">
-                  Downloading v{status.version}... {status.progress}%
+                  Mengunduh v{status.version}... {status.progress}%
                 </p>
                 <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/20">
                   <div
@@ -56,11 +58,11 @@ export const UpdateBanner: React.FC = () => {
             )}
             {status.state === 'ready' && (
               <>
-                <p className="text-xs font-semibold text-white">Update ready</p>
-                <p className="text-[11px] text-white/75">
+                <p className="text-xs font-semibold text-white">Update siap dipasang</p>
+                <p className="truncate text-[11px] text-white/75">
                   {status.kind === 'tauri'
-                    ? 'Restart Blackmamer Music to apply.'
-                    : 'Refresh to load the latest version.'}
+                    ? 'Mulai ulang Blackmamer Music untuk menerapkan.'
+                    : 'Muat ulang untuk memakai versi terbaru.'}
                 </p>
               </>
             )}
@@ -70,16 +72,16 @@ export const UpdateBanner: React.FC = () => {
             <WhitePillButton compact onClick={() => void applyUpdate()}>
               {status.state === 'ready'
                 ? status.kind === 'tauri'
-                  ? 'Restart'
-                  : 'Refresh'
+                  ? 'Mulai ulang'
+                  : 'Muat ulang'
                 : status.kind === 'download'
-                ? 'Download'
+                ? 'Unduh'
                 : 'Update'}
             </WhitePillButton>
           )}
           <button
             type="button"
-            aria-label="Dismiss update"
+            aria-label="Tutup notifikasi update"
             onClick={dismissUpdate}
             className="cursor-pointer rounded-full p-1 text-white/70 hover:bg-white/15 hover:text-white"
           >

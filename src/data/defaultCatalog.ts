@@ -1,6 +1,6 @@
 import type { EqPreset, Playlist, Track } from '../types/music';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.0.1';
 export const EQ_FREQUENCIES = [60, 230, 1000, 4000, 14000] as const;
 export const EQ_LABELS = ['60Hz', '230Hz', '1kHz', '4kHz', '14kHz'] as const;
 
