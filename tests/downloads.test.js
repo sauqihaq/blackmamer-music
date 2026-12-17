@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import handler from '../api/downloads.js';
+
+function createRes() {
+  const headers = {};
+  return {
+    statusCode: 200,
+    headers,
+    body: undefined,
+    setHeader(k, v) {
+      headers[k.toLowerCase()] = v;
+    },
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(data) {
+      this.body = data;
+      return this;
+    },
+    end() {
+      return this;
+    },
+  };
+}
+
+test('downloads API handles OPTIONS and rejects non-GET methods', async () => {
+  const optRes = createRes();
+  await handler({ method: 'OPTIONS' }, optRes);
+  assert.equal(optRes.statusCode, 204);
+
+  const postRes = createRes();
+  await handler({ method: 'POST' }, postRes);
+  assert.equal(postRes.statusCode, 405);
+});
+
+test('downloads API returns only verified binary files as same-origin /downloads URLs', async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    assert.equal(init.method, 'HEAD');
+    const s = String(url);
+    if (s.endsWith('.exe')) {
+      return new Response(null, {
+        status: 200,
+        headers: { 'content-type': 'application/octet-stream', 'content-length': '18350080' },
+      });
+    }
+    if (s.endsWith('.apk')) {
+      return new Response(null, {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8', 'content-length': '1200' },
+      });
+    }
+    return new Response(null, { status: 404 });
+  };
+  try {
+    const res = createRes();
+    await handler({ method: 'GET' }, res);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body, {
+      files: {
+        windows: {
+          url: '/downloads/Blackmamer-Music-Windows-x64.exe',
+          name: 'Blackmamer-Music-Windows-x64.exe',
+          size: 18350080,
+        },
+      },
+    });
+    assert.match(res.headers['cache-control'], /s-maxage=60/);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('downloads API returns empty object with short cache when no installers exist', async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(null, { status: 404 });
+  try {
+    const res = createRes();
+    await handler({ method: 'GET' }, res);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body, { files: {} });
+    assert.match(res.headers['cache-control'], /s-maxage=15/);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('download page source and public version.json do not expose GitHub links', () => {
+  for (const rel of ['src/download/platforms.ts', 'src/download/main.tsx', 'public/version.json', 'download/index.html']) {
+    const text = readFileSync(resolve(rel), 'utf8').toLowerCase();
+    assert.ok(!text.includes('github'), `Unexpected github reference in ${rel}`);
+    assert.ok(!text.includes('sauqihaq'), `Unexpected username reference in ${rel}`);
+  }
+});

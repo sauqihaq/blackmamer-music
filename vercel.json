@@ -23,13 +23,33 @@
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
       ]
+    },
+    {
+      "source": "/downloads/(.*)",
+      "headers": [
+        { "key": "Content-Disposition", "value": "attachment" },
+        { "key": "Cache-Control", "value": "public, max-age=300, must-revalidate" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" }
+      ]
     }
   ],
   "rewrites": [
     { "source": "/s", "destination": "/api/share" },
     { "source": "/api/(.*)", "destination": "/api/$1" },
+    {
+      "source": "/downloads/Blackmamer-Music-Android-arm64.apk",
+      "destination": "https://v0y38aj3vszzj5zj.public.blob.vercel-storage.com/Blackmamer-Music-Android-arm64.apk"
+    },
+    {
+      "source": "/downloads/Blackmamer-Music-Windows-x64.exe",
+      "destination": "https://v0y38aj3vszzj5zj.public.blob.vercel-storage.com/Blackmamer-Music-Windows-x64.exe"
+    },
+    {
+      "source": "/downloads/Blackmamer-Music-iOS-unsigned.ipa",
+      "destination": "https://v0y38aj3vszzj5zj.public.blob.vercel-storage.com/Blackmamer-Music-iOS-unsigned.ipa"
+    },
     { "source": "/download", "destination": "/download/index.html" },
     { "source": "/download/", "destination": "/download/index.html" },
-    { "source": "/((?!api/|s$|download$|download/|download-assets/|assets/|brand/|covers/|icons/|favicon\\.ico|manifest\\.webmanifest|sw\\.js|version\\.json|catalog\\.json).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|s$|download$|download/|downloads/|download-assets/|assets/|brand/|covers/|icons/|favicon\\.ico|manifest\\.webmanifest|sw\\.js|version\\.json|catalog\\.json).*)", "destination": "/index.html" }
   ]
 }

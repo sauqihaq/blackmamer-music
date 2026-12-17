@@ -762,14 +762,15 @@ li::marker {
   display: grid;
   gap: 10px;
 }
-.action-row,
-.release-actions {
+.action-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
 .release-actions {
   margin-top: 16px;
+  display: grid;
+  gap: 10px;
 }
 .action-sub {
   width: 100%;

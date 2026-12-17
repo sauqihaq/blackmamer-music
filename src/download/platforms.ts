@@ -1,10 +1,7 @@
 export const portable = import.meta.env.MODE === 'portable';
 export const PWA_URL = 'https://blackmamer-music.vercel.app/';
 export const webPlayer = portable ? PWA_URL : '/';
-export const REPO_SLUG = 'sauqihaq/blackmamer-music';
-export const RELEASES_URL = `https://github.com/${REPO_SLUG}/releases`;
-const RELEASE_API_URL = `https://api.github.com/repos/${REPO_SLUG}/releases/latest`;
-const RELEASE_DOWNLOAD_PREFIX = `https://github.com/${REPO_SLUG}/releases/download/`;
+const DOWNLOADS_API_URL = '/api/downloads';
 
 export interface PlatformInfo {
   name: string;
@@ -24,8 +21,8 @@ export interface PlatformInfo {
 export type Platform = 'android' | 'windows' | 'pwa' | 'ios';
 export type BinaryPlatform = 'android' | 'windows' | 'ios';
 
-// Public binary downloads stay opt-in via VITE_DOWNLOAD_* or published GitHub Releases.
-// A portable preview uses sibling files and never queries GitHub.
+// Public binary downloads come from VITE_DOWNLOAD_* or the /api/downloads catalog.
+// A portable preview uses sibling files and stays offline.
 export const platforms: Record<Platform, PlatformInfo> = {
   android: {
     name: 'Android',
@@ -101,15 +98,14 @@ export const platforms: Record<Platform, PlatformInfo> = {
 export const devices: readonly Platform[] = ['android', 'windows', 'pwa', 'ios'];
 export const binaryDevices: readonly BinaryPlatform[] = ['android', 'windows', 'ios'];
 
-export interface ReleaseAsset {
+export interface AvailableFile {
   name: string;
   url: string;
   sizeLabel?: string;
 }
 
-export interface ReleaseInfo {
-  tag?: string;
-  assets: Partial<Record<BinaryPlatform, ReleaseAsset>>;
+export interface DownloadCatalog {
+  files: Partial<Record<BinaryPlatform, AvailableFile>>;
 }
 
 export function isIosDevice(): boolean {
@@ -132,91 +128,61 @@ function formatSize(bytes: number): string | undefined {
   return Math.max(1, Math.round(bytes / 1024)) + ' KB';
 }
 
-function pickAsset(
-  candidates: Array<{ name: string; url: string; size: number }>,
-  preferredPatterns: RegExp[],
-): ReleaseAsset | undefined {
-  for (const pattern of preferredPatterns) {
-    const found = candidates.find((item) => pattern.test(item.name));
-    if (found) return { name: found.name, url: found.url, sizeLabel: formatSize(found.size) };
-  }
-  const first = candidates[0];
-  return first ? { name: first.name, url: first.url, sizeLabel: formatSize(first.size) } : undefined;
+function isAllowedDownloadUrl(url: unknown): url is string {
+  if (typeof url !== 'string') return false;
+  return url.startsWith('/downloads/') || /^https:\/\//.test(url);
 }
 
 export function hasConfiguredUrl(id: Platform): boolean {
   const url = platforms[id].url;
-  return Boolean(url && /^https:\/\//.test(url));
+  return Boolean(url && isAllowedDownloadUrl(url));
 }
 
 export function resolveDownload(
   id: Platform,
-  release: ReleaseInfo,
+  catalog: DownloadCatalog,
 ): { url: string; file: string; sizeLabel?: string } | undefined {
   const info = platforms[id];
   if (info.isPwa) return { url: webPlayer, file: '' };
   if (portable) return { url: './' + info.file, file: info.file };
-  if (info.url && /^https:\/\//.test(info.url)) return { url: info.url, file: info.file };
-  const asset = release.assets[id as BinaryPlatform];
-  if (asset) return { url: asset.url, file: asset.name, sizeLabel: asset.sizeLabel };
+  if (info.url && isAllowedDownloadUrl(info.url)) return { url: info.url, file: info.file };
+  const entry = catalog.files[id as BinaryPlatform];
+  if (entry) return { url: entry.url, file: entry.name, sizeLabel: entry.sizeLabel };
   return undefined;
 }
 
-let cachedReleasePromise: Promise<ReleaseInfo> | null = null;
+let cachedCatalogPromise: Promise<DownloadCatalog> | null = null;
 
-export function needsReleaseLookup(): boolean {
+export function needsCatalogLookup(): boolean {
   if (portable) return false;
   return binaryDevices.some((id) => !hasConfiguredUrl(id));
 }
 
-export function fetchLatestRelease(): Promise<ReleaseInfo> {
-  if (!needsReleaseLookup()) return Promise.resolve({ assets: {} });
-  if (cachedReleasePromise) return cachedReleasePromise;
-  cachedReleasePromise = (async (): Promise<ReleaseInfo> => {
+export function fetchAvailableDownloads(): Promise<DownloadCatalog> {
+  if (!needsCatalogLookup()) return Promise.resolve({ files: {} });
+  if (cachedCatalogPromise) return cachedCatalogPromise;
+  cachedCatalogPromise = (async (): Promise<DownloadCatalog> => {
     try {
-      const res = await fetch(RELEASE_API_URL, {
-        headers: { Accept: 'application/vnd.github+json' },
+      const res = await fetch(DOWNLOADS_API_URL, {
+        headers: { Accept: 'application/json' },
       });
-      if (!res.ok) return { assets: {} };
+      if (!res.ok) return { files: {} };
       const data = (await res.json()) as {
-        tag_name?: unknown;
-        assets?: Array<{ name?: unknown; browser_download_url?: unknown; size?: unknown }>;
+        files?: Record<string, { url?: unknown; name?: unknown; size?: unknown }>;
       };
-      const rawAssets = Array.isArray(data.assets) ? data.assets : [];
-      const safe = rawAssets
-        .filter(
-          (a): a is { name: string; browser_download_url: string; size: number } =>
-            typeof a?.name === 'string' &&
-            typeof a?.browser_download_url === 'string' &&
-            a.browser_download_url.startsWith(RELEASE_DOWNLOAD_PREFIX) &&
-            typeof a?.size === 'number',
-        )
-        .map((a) => ({ name: a.name, url: a.browser_download_url, size: a.size }));
-
-      const apk = pickAsset(
-        safe.filter((a) => /\.apk$/i.test(a.name)),
-        [/^Blackmamer-Music-Android-arm64\.apk$/i, /arm64/i, /universal/i],
-      );
-      const exe = pickAsset(
-        safe.filter((a) => /\.exe$/i.test(a.name)),
-        [/^Blackmamer-Music-Windows-x64\.exe$/i, /setup\.exe$/i],
-      );
-      const ipa = pickAsset(
-        safe.filter((a) => /\.ipa$/i.test(a.name)),
-        [/^Blackmamer-Music-iOS-unsigned\.ipa$/i, /unsigned\.ipa$/i],
-      );
-
-      const assets: Partial<Record<BinaryPlatform, ReleaseAsset>> = {};
-      if (apk) assets.android = apk;
-      if (exe) assets.windows = exe;
-      if (ipa) assets.ios = ipa;
-      return {
-        tag: typeof data.tag_name === 'string' ? data.tag_name : undefined,
-        assets,
-      };
+      const raw = data?.files && typeof data.files === 'object' ? data.files : {};
+      const files: Partial<Record<BinaryPlatform, AvailableFile>> = {};
+      for (const id of binaryDevices) {
+        const item = raw[id];
+        if (!item || !isAllowedDownloadUrl(item.url)) continue;
+        const name = typeof item.name === 'string' && item.name ? item.name : platforms[id].file;
+        const sizeLabel = typeof item.size === 'number' ? formatSize(item.size) : undefined;
+        files[id] = { url: item.url, name, sizeLabel };
+      }
+      return { files };
     } catch {
-      return { assets: {} };
+      return { files: {} };
     }
   })();
-  return cachedReleasePromise;
+  return cachedCatalogPromise;
 }

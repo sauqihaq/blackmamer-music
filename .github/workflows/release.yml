@@ -49,6 +49,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DOWNLOADS_BLOB_READ_WRITE_TOKEN: ${{ secrets.DOWNLOADS_BLOB_READ_WRITE_TOKEN }}
         run: |
           $exe = Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $exe) {
@@ -57,6 +58,9 @@ jobs:
           if ($exe) {
             Copy-Item $exe.FullName "Blackmamer-Music-Windows-x64.exe" -Force
             gh release upload "${{ github.ref_name }}" "Blackmamer-Music-Windows-x64.exe" --clobber
+            if ($env:DOWNLOADS_BLOB_READ_WRITE_TOKEN) {
+              node scripts/upload-downloads.mjs "Blackmamer-Music-Windows-x64.exe" "Blackmamer-Music-Windows-x64.exe"
+            }
           }
           $ver = "${{ github.ref_name }}".TrimStart('v')
           $repo = "${{ github.repository }}"
@@ -66,8 +70,8 @@ jobs:
             notes = "Release v$ver of Blackmamer Music."
             catalogUrl = "https://raw.githubusercontent.com/$repo/main/public/catalog.json"
             downloads = @{
-              windows = "https://github.com/$repo/releases/latest/download/Blackmamer-Music-Windows-x64.exe"
-              android = "https://github.com/$repo/releases/latest/download/blackmamer-music-universal.apk"
+              windows = "https://blackmamer-music.vercel.app/downloads/Blackmamer-Music-Windows-x64.exe"
+              android = "https://blackmamer-music.vercel.app/downloads/Blackmamer-Music-Android-arm64.apk"
               ios = "https://blackmamer-music.vercel.app/download"
             }
           } | ConvertTo-Json -Depth 4
@@ -111,9 +115,10 @@ jobs:
           VITE_YOUTUBE_PROXY_URL: ${{ vars.VITE_YOUTUBE_PROXY_URL || 'https://blackmamer-music.vercel.app/api' }}
           VITE_UPDATE_MANIFEST_URL: ${{ vars.VITE_UPDATE_MANIFEST_URL || 'https://github.com/sauqihaq/blackmamer-music/releases/latest/download/version.json' }}
 
-      - name: Upload APK to GitHub Release
+      - name: Upload APK to release & public download store
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DOWNLOADS_BLOB_READ_WRITE_TOKEN: ${{ secrets.DOWNLOADS_BLOB_READ_WRITE_TOKEN }}
         run: |
           APK_UNI=$(find src-tauri/gen/android/app/build/outputs/apk -name "*universal*.apk" | head -n 1)
           APK_ARM=$(find src-tauri/gen/android/app/build/outputs/apk -name "*arm64*.apk" | head -n 1)
@@ -126,6 +131,10 @@ jobs:
           if [ -n "$APK_ARM" ]; then
             cp "$APK_ARM" Blackmamer-Music-Android-arm64.apk
             gh release upload "${{ github.ref_name }}" Blackmamer-Music-Android-arm64.apk --clobber
+          fi
+          APK_BLOB="${APK_ARM:-$APK_MAIN}"
+          if [ -n "$APK_BLOB" ] && [ -n "$DOWNLOADS_BLOB_READ_WRITE_TOKEN" ]; then
+            node scripts/upload-downloads.mjs "$APK_BLOB" Blackmamer-Music-Android-arm64.apk
           fi
 
   build-ios:
@@ -158,12 +167,16 @@ jobs:
           VITE_YOUTUBE_PROXY_URL: ${{ vars.VITE_YOUTUBE_PROXY_URL || 'https://blackmamer-music.vercel.app/api' }}
           VITE_UPDATE_MANIFEST_URL: ${{ vars.VITE_UPDATE_MANIFEST_URL || 'https://github.com/sauqihaq/blackmamer-music/releases/latest/download/version.json' }}
 
-      - name: Upload unsigned IPA to GitHub Release
+      - name: Upload unsigned IPA to release & public download store
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DOWNLOADS_BLOB_READ_WRITE_TOKEN: ${{ secrets.DOWNLOADS_BLOB_READ_WRITE_TOKEN }}
         run: |
           IPA=$(find src-tauri/gen/apple -name '*.ipa' -print -quit)
           test -s "$IPA"
           unzip -tq "$IPA"
           cp "$IPA" Blackmamer-Music-iOS-unsigned.ipa
           gh release upload "${{ github.ref_name }}" Blackmamer-Music-iOS-unsigned.ipa --repo "${{ github.repository }}" --clobber
+          if [ -n "$DOWNLOADS_BLOB_READ_WRITE_TOKEN" ]; then
+            node scripts/upload-downloads.mjs Blackmamer-Music-iOS-unsigned.ipa Blackmamer-Music-iOS-unsigned.ipa
+          fi

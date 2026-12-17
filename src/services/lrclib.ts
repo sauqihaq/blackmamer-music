@@ -3,7 +3,7 @@ import type { LyricLine } from '../types/music';
 
 const CACHE_KEY = 'blackmamer-lrclib-cache-v1';
 const MAX_CACHE_ENTRIES = 60;
-const CLIENT_HEADER = `Blackmamer Music v${APP_VERSION} (https://github.com/sauqihaq/blackmamer-music)`;
+const CLIENT_HEADER = `Blackmamer Music v${APP_VERSION} (https://blackmamer-music.vercel.app)`;
 
 interface LrcLibResponse {
   syncedLyrics?: string | null;

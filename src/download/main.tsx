@@ -8,7 +8,6 @@ import {
   ChevronDown,
   Copy,
   Download,
-  ExternalLink,
   Info,
   Menu,
   Plus,
@@ -20,15 +19,14 @@ import {
   binaryDevices,
   detectPlatform,
   devices,
-  fetchLatestRelease,
+  fetchAvailableDownloads,
   isIosDevice,
-  needsReleaseLookup,
+  needsCatalogLookup,
   platforms,
   PWA_URL,
-  RELEASES_URL,
   resolveDownload,
+  type DownloadCatalog,
   type Platform,
-  type ReleaseInfo,
   webPlayer,
 } from './platforms';
 import { useDemo } from './Demo';
@@ -143,16 +141,16 @@ function WebLink({ label = 'Web Player', className = 'pill outline web' }: { lab
 type Sheet = { id: Platform; guide: boolean };
 function PackageDialog({
   sheet,
-  release,
-  checkingRelease,
+  catalog,
+  checking,
   installPrompt,
   onInstallPwa,
   close,
   select,
 }: {
   sheet: Sheet;
-  release: ReleaseInfo;
-  checkingRelease: boolean;
+  catalog: DownloadCatalog;
+  checking: boolean;
   installPrompt: BeforeInstallPromptEvent | null;
   onInstallPwa: () => void;
   close: () => void;
@@ -162,10 +160,9 @@ function PackageDialog({
   const [copied, setCopied] = useState(false);
   const { id, guide } = sheet;
   const info = platforms[id];
-  const resolved = resolveDownload(id, release);
+  const resolved = resolveDownload(id, catalog);
   const sizeText = resolved?.sizeLabel ?? info.size;
   const isIphoneChoice = id === 'pwa' || id === 'ios';
-  const versionLabel = !info.isPwa && release.tag ? release.tag.replace(/^v/i, '') : APP_VERSION;
 
   useEffect(() => {
     const node = ref.current!;
@@ -225,7 +222,7 @@ function PackageDialog({
           <div>
             <b>{info.requirements}</b>
             <small>
-              v{versionLabel} &nbsp;·&nbsp; {info.format} &nbsp;·&nbsp; {sizeText}
+              v{APP_VERSION} &nbsp;·&nbsp; {info.format} &nbsp;·&nbsp; {sizeText}
             </small>
           </div>
         </div>
@@ -280,9 +277,9 @@ function PackageDialog({
         ) : (
           <div className="release-info">
             <p>
-              {checkingRelease
-                ? `Memeriksa file ${info.format} pada rilis terbaru GitHub...`
-                : `File ${info.format} belum diunggah ke rilis publik GitHub. ${
+              {checking
+                ? `Memeriksa ketersediaan file ${info.format}...`
+                : `File ${info.format} sedang disiapkan dan belum tersedia untuk diunduh saat ini. ${
                     id === 'ios'
                       ? 'Sambil menunggu, kamu bisa langsung memasang lewat PWA tanpa PC.'
                       : 'Sambil menunggu, kamu bisa langsung mendengarkan lewat Web Player / PWA.'
@@ -290,20 +287,12 @@ function PackageDialog({
             </p>
             <div className="release-actions">
               {id === 'ios' ? (
-                <button className="pill primary action-sub" onClick={() => select('pwa', guide)}>
-                  Pakai iPhone PWA <ArrowUpRight size={16} />
+                <button className="pill primary action" onClick={() => select('pwa', guide)}>
+                  Pakai iPhone PWA <ArrowUpRight size={17} />
                 </button>
               ) : (
-                <WebLink className="pill primary action-sub" label="Buka Web Player" />
+                <WebLink className="pill primary action" label="Buka Web Player" />
               )}
-              <a
-                className="pill outline action-sub"
-                href={RELEASES_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                GitHub Releases <ExternalLink size={15} />
-              </a>
             </div>
           </div>
         )}
@@ -317,8 +306,8 @@ function App() {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [menu, setMenu] = useState(false);
   const [active, setActive] = useState('download');
-  const [release, setRelease] = useState<ReleaseInfo>({ assets: {} });
-  const [checkingRelease, setCheckingRelease] = useState(() => needsReleaseLookup());
+  const [catalog, setCatalog] = useState<DownloadCatalog>({ files: {} });
+  const [checking, setChecking] = useState(() => needsCatalogLookup());
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   const show = (id: Platform, guide = false) => {
@@ -327,12 +316,12 @@ function App() {
   };
 
   useEffect(() => {
-    if (!needsReleaseLookup()) return;
+    if (!needsCatalogLookup()) return;
     let alive = true;
-    fetchLatestRelease().then((data) => {
+    fetchAvailableDownloads().then((data) => {
       if (!alive) return;
-      setRelease(data);
-      setCheckingRelease(false);
+      setCatalog(data);
+      setChecking(false);
     });
     return () => {
       alive = false;
@@ -379,9 +368,8 @@ function App() {
     };
   }, []);
 
-  const hasAnyBinary = binaryDevices.some((id) => Boolean(resolveDownload(id, release)));
-  const preferredResolved = preferred ? resolveDownload(preferred, release) : undefined;
-  const heroVersion = release.tag ? release.tag.replace(/^v/i, '') : APP_VERSION;
+  const hasAnyBinary = binaryDevices.some((id) => Boolean(resolveDownload(id, catalog)));
+  const preferredResolved = preferred ? resolveDownload(preferred, catalog) : undefined;
 
   const anchor = (id: string, label: string) => (
     <a href={'#' + id} aria-current={active === id ? 'location' : undefined} onClick={() => setMenu(false)}>
@@ -418,7 +406,7 @@ function App() {
           <div className="copy">
             <div className="version">
               <span />
-              Versi {heroVersion} <i /> {hasAnyBinary ? 'Tersedia untuk diunduh' : 'PWA aktif · File rilis menyusul'}
+              Versi {APP_VERSION} <i /> {hasAnyBinary ? 'Tersedia untuk diunduh' : 'PWA aktif · Installer menyusul'}
             </div>
             <h1>
               Blackmamer
@@ -487,7 +475,7 @@ function App() {
           <div className="cards">
             {devices.map((id) => {
               const data = platforms[id];
-              const resolved = resolveDownload(id, release);
+              const resolved = resolveDownload(id, catalog);
               const sizeText = resolved?.sizeLabel ?? data.size;
               const isRecommended = id === preferred || (!preferred && id === 'pwa');
               const tagText = id === preferred ? 'Perangkatmu' : data.highlight;
@@ -520,7 +508,7 @@ function App() {
                       </>
                     ) : (
                       <>
-                        Detail &amp; Panduan <ArrowUpRight size={17} />
+                        Lihat Panduan <ArrowUpRight size={17} />
                       </>
                     )}
                   </button>
@@ -572,8 +560,8 @@ function App() {
       {sheet && (
         <PackageDialog
           sheet={sheet}
-          release={release}
-          checkingRelease={checkingRelease}
+          catalog={catalog}
+          checking={checking}
           installPrompt={installPrompt}
           onInstallPwa={handleInstallPwa}
           select={(id, guide) => show(id, guide)}

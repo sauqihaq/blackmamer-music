@@ -1,0 +1,96 @@
+const DEFAULT_STORE_URL = 'https://v0y38aj3vszzj5zj.public.blob.vercel-storage.com';
+
+const CATALOG = {
+  android: {
+    file: 'Blackmamer-Music-Android-arm64.apk',
+    envKey: 'DOWNLOAD_APK_URL',
+  },
+  windows: {
+    file: 'Blackmamer-Music-Windows-x64.exe',
+    envKey: 'DOWNLOAD_EXE_URL',
+  },
+  ios: {
+    file: 'Blackmamer-Music-iOS-unsigned.ipa',
+    envKey: 'DOWNLOAD_IPA_URL',
+  },
+};
+
+function isSafeHttpsUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) return false;
+  try {
+    const parsed = new URL(value.trim());
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'localhost' || host.endsWith('.local') || /^(\d+\.){3}\d+$/.test(host) || host.includes(':')) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function probeFile(upstreamUrl, publicUrl, fileName) {
+  try {
+    const res = await fetch(upstreamUrl, {
+      method: 'HEAD',
+      redirect: 'follow',
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return null;
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (contentType.startsWith('text/html')) return null;
+    const rawLen = res.headers.get('content-length');
+    const size = rawLen ? Number.parseInt(rawLen, 10) : 0;
+    if (rawLen && (!Number.isFinite(size) || size <= 0)) return null;
+    return {
+      url: publicUrl,
+      name: fileName,
+      size: Number.isFinite(size) && size > 0 ? size : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export default async function handler(req, res) {
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET, OPTIONS');
+    res.status(405).json({ error: 'Method not allowed' });
+    return;
+  }
+
+  const rawStore = (process.env.DOWNLOAD_STORE_URL || DEFAULT_STORE_URL).trim().replace(/\/+$/, '');
+  const storeBase = isSafeHttpsUrl(rawStore) ? rawStore : '';
+
+  const entries = await Promise.all(
+    Object.entries(CATALOG).map(async ([platform, meta]) => {
+      const override = process.env[meta.envKey];
+      if (isSafeHttpsUrl(override)) {
+        const found = await probeFile(override.trim(), override.trim(), meta.file);
+        return [platform, found];
+      }
+      if (!storeBase) return [platform, null];
+      const upstream = `${storeBase}/${meta.file}`;
+      const found = await probeFile(upstream, `/downloads/${meta.file}`, meta.file);
+      return [platform, found];
+    }),
+  );
+
+  const files = {};
+  for (const [platform, item] of entries) {
+    if (item) files[platform] = item;
+  }
+
+  const hasAny = Object.keys(files).length > 0;
+  res.setHeader(
+    'Cache-Control',
+    hasAny ? 'public, s-maxage=60, stale-while-revalidate=300' : 'public, s-maxage=15, stale-while-revalidate=60',
+  );
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.status(200).json({ files });
+}
