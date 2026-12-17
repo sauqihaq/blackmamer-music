@@ -35,6 +35,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   youtube: {
     enabled: true,
+    autoFull: true,
     proxyUrl:
       (import.meta.env.VITE_YOUTUBE_PROXY_URL as string | undefined) ||
       (typeof window !== 'undefined' && /^https?:$/i.test(window.location.protocol) && !window.location.hostname.includes('tauri')

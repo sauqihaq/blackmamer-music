@@ -539,8 +539,8 @@ export const SearchView: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-5">
-          {/* Show YouTube first when YouTube chip is explicitly chosen */}
-          {chip === 'YouTube' && renderYouTubeSection()}
+          {/* Show YouTube first when searching (full track via official player) */}
+          {(chip === 'All' || chip === 'YouTube') && renderYouTubeSection()}
 
           {/* Mainstream Hits (iTunes ID / Deezer) */}
           {(chip === 'All' || chip === 'Hits') && (
@@ -569,9 +569,6 @@ export const SearchView: React.FC = () => {
               </div>
             </section>
           )}
-
-          {/* Official YouTube in 'All' view */}
-          {chip === 'All' && renderYouTubeSection()}
 
           {/* Live Audius Full-Track Results */}
           {(chip === 'All' || chip === 'Audius') && settings.audius.enabled && (

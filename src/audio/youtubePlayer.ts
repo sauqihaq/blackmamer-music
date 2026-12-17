@@ -178,6 +178,69 @@ export async function resolveYouTubeUrl(rawUrl: string, proxyUrl = ''): Promise<
 
 const unconfiguredProxies = new Set<string>();
 const clientSearchCache = new Map<string, YouTubeSearchResult[]>();
+const MATCH_CACHE_KEY = 'blackmamer-yt-match-v1';
+const MATCH_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const MATCH_CACHE_MAX = 300;
+
+interface StoredMatchEntry {
+  savedAt: number;
+  item: YouTubeSearchResult;
+}
+
+function normalizeMatchPart(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/\([^)]*(remaster|deluxe|bonus|radio edit|version|explicit|clean)[^)]*\)/gi, '')
+    .replace(/\[[^\]]*\]/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+export function youtubeMatchKey(title: string, artist: string): string {
+  return `${normalizeMatchPart(title)}::${normalizeMatchPart(artist)}`;
+}
+
+function loadMatchCache(): Record<string, StoredMatchEntry> {
+  try {
+    const raw = localStorage.getItem(MATCH_CACHE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, StoredMatchEntry>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getCachedYouTubeMatch(key: string): YouTubeSearchResult | null {
+  if (!key || key === '::') return null;
+  const cache = loadMatchCache();
+  const entry = cache[key];
+  if (!entry?.item?.videoId) return null;
+  if (Date.now() - entry.savedAt > MATCH_CACHE_TTL_MS) return null;
+  return entry.item;
+}
+
+function saveCachedYouTubeMatch(key: string, item: YouTubeSearchResult): void {
+  if (!key || key === '::') return;
+  try {
+    const cache = loadMatchCache();
+    cache[key] = { savedAt: Date.now(), item };
+    const keys = Object.keys(cache);
+    if (keys.length > MATCH_CACHE_MAX) {
+      keys.sort((a, b) => (cache[a]?.savedAt ?? 0) - (cache[b]?.savedAt ?? 0));
+      for (let i = 0; i < keys.length - MATCH_CACHE_MAX; i++) {
+        delete cache[keys[i]];
+      }
+    }
+    localStorage.setItem(MATCH_CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function isYouTubeProxyKnownUnconfigured(config: YouTubeConfig): boolean {
+  if (config.apiKey.trim()) return false;
+  const proxy = config.proxyUrl.trim().replace(/\/$/, '');
+  if (!proxy) return true;
+  return unconfiguredProxies.has(proxy);
+}
 
 /**
  * Search embeddable YouTube videos via the official YouTube Data API v3
@@ -185,11 +248,13 @@ const clientSearchCache = new Map<string, YouTubeSearchResult[]>();
  */
 export async function searchYouTubeOfficial(
   query: string,
-  config: YouTubeConfig
+  config: YouTubeConfig,
+  limit = 8
 ): Promise<YouTubeSearchResult[]> {
   const q = query.trim();
   if (!q) return [];
 
+  const clampedLimit = Math.min(12, Math.max(1, Math.round(limit)));
   const proxy = config.proxyUrl.trim().replace(/\/$/, '');
   const apiKey = config.apiKey.trim();
 
@@ -197,7 +262,7 @@ export async function searchYouTubeOfficial(
     throw new YouTubeNotConfiguredError();
   }
 
-  const cacheKey = `${apiKey ? 'k' : proxy}::${q.toLowerCase()}`;
+  const cacheKey = `${apiKey ? 'k' : proxy}::${clampedLimit}::${q.toLowerCase()}`;
   const cached = clientSearchCache.get(cacheKey);
   if (cached) return cached;
 
@@ -205,9 +270,12 @@ export async function searchYouTubeOfficial(
     if (unconfiguredProxies.has(proxy)) {
       throw new YouTubeNotConfiguredError();
     }
-    const res = await fetch(`${proxy}/youtube?q=${encodeURIComponent(q)}&limit=8`, {
-      headers: { Accept: 'application/json' },
-    });
+    const res = await fetch(
+      `${proxy}/youtube?q=${encodeURIComponent(q)}&limit=${clampedLimit}`,
+      {
+        headers: { Accept: 'application/json' },
+      }
+    );
     if (!res.ok) {
       const payload = (await res.json().catch(() => null)) as { code?: string; error?: string } | null;
       if (
@@ -231,7 +299,7 @@ export async function searchYouTubeOfficial(
     part: 'snippet',
     type: 'video',
     videoEmbeddable: 'true',
-    maxResults: '8',
+    maxResults: String(clampedLimit),
     regionCode: 'ID',
     q,
     key: apiKey,
@@ -293,6 +361,36 @@ export async function searchYouTubeOfficial(
 
   clientSearchCache.set(cacheKey, list);
   return list;
+}
+
+/**
+ * Resolves a chart preview track to the best full-length embeddable official
+ * YouTube video, skipping Shorts (< 60s) and long mixes (> 15m), and caches
+ * the match in localStorage so repeated plays spend 0 YouTube API quota.
+ */
+export async function findBestYouTubeMatch(
+  title: string,
+  artist: string,
+  config: YouTubeConfig
+): Promise<YouTubeSearchResult | null> {
+  const key = youtubeMatchKey(title, artist);
+  const cached = getCachedYouTubeMatch(key);
+  if (cached) return cached;
+
+  const cleanTitle = title.replace(/\([^)]*(remaster|deluxe|bonus)[^)]*\)/gi, '').trim();
+  const query = `${cleanTitle} ${artist} official audio`.trim();
+  const results = await searchYouTubeOfficial(query, config, 5);
+  if (results.length === 0) return null;
+
+  const best =
+    results.find((r) => r.duration >= 60 && r.duration <= 900) ??
+    results.find((r) => r.duration >= 45 || r.duration === 0) ??
+    results[0];
+
+  if (best) {
+    saveCachedYouTubeMatch(key, best);
+  }
+  return best ?? null;
 }
 
 export interface YouTubeBridgeCallbacks {

@@ -9,7 +9,14 @@ import React, {
 } from 'react';
 import { AudioEngine, type PlaybackTimeSnapshot } from '../audio/AudioEngine';
 import { resolveSoundCloudUrl } from '../audio/soundcloudWidget';
-import { resolveYouTubeUrl } from '../audio/youtubePlayer';
+import {
+  YouTubeNotConfiguredError,
+  findBestYouTubeMatch,
+  getCachedYouTubeMatch,
+  isYouTubeProxyKnownUnconfigured,
+  resolveYouTubeUrl,
+  youtubeMatchKey,
+} from '../audio/youtubePlayer';
 import { DEFAULT_PLAYLISTS, DEFAULT_TRACKS, EQ_PRESETS } from '../data/defaultCatalog';
 import { fetchAudiusTrending } from '../providers/audius';
 import { fetchAllHomeCharts, type HomeChartsBundle } from '../providers/charts';
@@ -261,8 +268,11 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   // Refs for stable AudioEngine callbacks
-  const stateRef = useRef({ tracks, queue, currentTrack, shuffle, repeat });
-  stateRef.current = { tracks, queue, currentTrack, shuffle, repeat };
+  const stateRef = useRef({ tracks, queue, currentTrack, shuffle, repeat, settings, likedIds });
+  stateRef.current = { tracks, queue, currentTrack, shuffle, repeat, settings, likedIds };
+  const resolveSeqRef = useRef(0);
+  const ytWarnedRef = useRef(false);
+  const ytQuotaExhaustedRef = useRef(false);
 
   const engineRef = useRef<AudioEngine | null>(null);
   const nextRef = useRef<() => void>(() => {});
@@ -446,15 +456,42 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setScModalOpen(true);
   }, []);
 
+  const commitPlay = useCallback(
+    (target: Track, queueIds?: string[], replaceId?: string) => {
+      if (!stateRef.current.tracks.some((t) => t.id === target.id)) {
+        setSessionTracks((prev) => [target, ...prev.filter((t) => t.id !== target.id)].slice(0, 120));
+      }
+      setCurrentTrackId(target.id);
+      setRecentIds((prev) => [target.id, ...prev.filter((id) => id !== target.id)].slice(0, 12));
+      const baseQueue = queueIds && queueIds.length > 0 ? queueIds : null;
+      if (baseQueue) {
+        const mapped = replaceId
+          ? baseQueue.map((id) => (id === replaceId ? target.id : id))
+          : baseQueue;
+        setQueue(mapped.includes(target.id) ? mapped : [target.id, ...mapped]);
+      } else {
+        setQueue((prev) => {
+          const mapped = replaceId ? prev.map((id) => (id === replaceId ? target.id : id)) : prev;
+          return mapped.includes(target.id) ? mapped : [target.id, ...mapped];
+        });
+      }
+      void engineRef.current?.loadTrack(target, true, 0, true);
+    },
+    []
+  );
+
   const playTrack = useCallback(
     (trackOrId: Track | string, queueIds?: string[]) => {
+      const seq = ++resolveSeqRef.current;
       let target =
         typeof trackOrId === 'string'
           ? stateRef.current.tracks.find((t) => t.id === trackOrId)
           : trackOrId;
       if (!target) return;
 
-      // Smart full-track upgrade: if user already saved a full Local/SoundCloud/YouTube/Subsonic copy, play it!
+      const originalId = target.id;
+
+      // 1. Smart full-track upgrade from already saved Local/YouTube/SoundCloud/Subsonic copy
       if (target.source === 'chart') {
         const norm = (s: string) => s.toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9]/g, '');
         const want = norm(target.title);
@@ -467,27 +504,106 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (fullMatch) target = fullMatch;
       }
 
-      if (typeof trackOrId !== 'string' && !stateRef.current.tracks.some((t) => t.id === target!.id)) {
-        setSessionTracks((prev) => [target!, ...prev.filter((t) => t.id !== target!.id)].slice(0, 80));
+      // 2. Auto-upgrade 30s chart preview to full official YouTube track (cached in localStorage)
+      const ytCfg = stateRef.current.settings.youtube;
+      if (target.source === 'chart' && target.isPreview && ytCfg.enabled && ytCfg.autoFull) {
+        const toYtTrack = (match: {
+          id: string;
+          videoId: string;
+          title: string;
+          artist: string;
+          duration: number;
+          cover: string;
+          permalinkUrl: string;
+        }): Track => ({
+          id: match.id,
+          title: match.title,
+          artist: match.artist,
+          album: 'YouTube',
+          genre: target!.genre || 'YouTube',
+          duration: match.duration || target!.duration,
+          cover: match.cover || target!.cover,
+          source: 'youtube',
+          youtubeId: match.videoId,
+          permalink: match.permalinkUrl,
+          lyrics: target!.lyrics,
+          lyricsSource: target!.lyricsSource,
+          addedAt: Date.now(),
+        });
+
+        const cached = getCachedYouTubeMatch(youtubeMatchKey(target.title, target.artist));
+        if (cached) {
+          commitPlay(toYtTrack(cached), queueIds, originalId);
+          return;
+        }
+
+        if (!isYouTubeProxyKnownUnconfigured(ytCfg) && !ytQuotaExhaustedRef.current) {
+          const previewTrack = target;
+          showToast(`Mencari versi full YouTube: ${previewTrack.title}...`);
+          void findBestYouTubeMatch(previewTrack.title, previewTrack.artist, ytCfg)
+            .then((match) => {
+              if (seq !== resolveSeqRef.current) return;
+              if (match) {
+                commitPlay(toYtTrack(match), queueIds, originalId);
+              } else {
+                showToast('Tidak ketemu di YouTube, memutar preview 30 dtk.');
+                commitPlay(previewTrack, queueIds);
+              }
+            })
+            .catch((err) => {
+              if (seq !== resolveSeqRef.current) return;
+              if (err instanceof YouTubeNotConfiguredError) {
+                if (!ytWarnedRef.current) {
+                  ytWarnedRef.current = true;
+                  showToast('Pasang YOUTUBE_API_KEY gratis di Vercel untuk full YouTube (sementara preview 30 dtk).');
+                }
+              } else {
+                const msg = err instanceof Error ? err.message : '';
+                if (msg.toLowerCase().includes('kuota') || msg.includes('429')) {
+                  ytQuotaExhaustedRef.current = true;
+                }
+                if (!ytWarnedRef.current) {
+                  ytWarnedRef.current = true;
+                  showToast(msg || 'YouTube gagal diakses, memutar preview 30 dtk.');
+                }
+              }
+              commitPlay(previewTrack, queueIds);
+            });
+          return;
+        } else if (isYouTubeProxyKnownUnconfigured(ytCfg) && !ytWarnedRef.current) {
+          ytWarnedRef.current = true;
+          showToast('Pasang YOUTUBE_API_KEY gratis di Vercel untuk full YouTube (sementara preview 30 dtk).');
+        }
       }
-      setCurrentTrackId(target.id);
-      setRecentIds((prev) => [target!.id, ...prev.filter((id) => id !== target!.id)].slice(0, 12));
-      if (queueIds && queueIds.length > 0) {
-        setQueue(queueIds);
-      } else {
-        setQueue((prev) => (prev.includes(target!.id) ? prev : [target!.id, ...prev]));
-      }
-      void engineRef.current?.loadTrack(target, true, 0, true);
+
+      commitPlay(target, queueIds, target.id !== originalId ? originalId : undefined);
     },
-    []
+    [commitPlay, showToast]
   );
 
   const togglePlay = useCallback(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    if (isPlaying) engine.pause();
-    else void engine.play();
-  }, [isPlaying]);
+    if (isPlaying) {
+      engine.pause();
+      return;
+    }
+    const { currentTrack: cur, settings: cfg } = stateRef.current;
+    if (
+      cur &&
+      cur.source === 'chart' &&
+      cur.isPreview &&
+      cfg.youtube.enabled &&
+      cfg.youtube.autoFull &&
+      !isYouTubeProxyKnownUnconfigured(cfg.youtube) &&
+      !ytQuotaExhaustedRef.current &&
+      engine.getTime().currentTime < 1
+    ) {
+      playTrack(cur);
+      return;
+    }
+    void engine.play();
+  }, [isPlaying, playTrack]);
 
   const nextTrack = useCallback(() => {
     const { queue: q, tracks: all, currentTrack: cur, shuffle: shuf, repeat: rep } = stateRef.current;
@@ -598,11 +714,22 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     []
   );
 
-  const toggleLike = useCallback((trackId: string) => {
-    setLikedIds((prev) =>
-      prev.includes(trackId) ? prev.filter((id) => id !== trackId) : [trackId, ...prev]
-    );
+  const persistIfSessionTrack = useCallback((trackId: string) => {
+    const found = stateRef.current.tracks.find((t) => t.id === trackId);
+    if (!found || found.source !== 'youtube') return;
+    setCustomTracks((prev) => (prev.some((t) => t.id === found.id) ? prev : [found, ...prev]));
   }, []);
+
+  const toggleLike = useCallback(
+    (trackId: string) => {
+      const alreadyLiked = stateRef.current.likedIds.includes(trackId);
+      setLikedIds((prev) =>
+        prev.includes(trackId) ? prev.filter((id) => id !== trackId) : [trackId, ...prev]
+      );
+      if (!alreadyLiked) persistIfSessionTrack(trackId);
+    },
+    [persistIfSessionTrack]
+  );
 
   const isLiked = useCallback((trackId: string) => likedIds.includes(trackId), [likedIds]);
 
@@ -641,6 +768,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const addTrackToPlaylist = useCallback(
     (playlistId: string, trackId: string) => {
+      persistIfSessionTrack(trackId);
       setPlaylists((prev) =>
         prev.map((p) =>
           p.id === playlistId && !p.trackIds.includes(trackId)
@@ -650,7 +778,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       );
       showToast('Added to playlist');
     },
-    [showToast]
+    [persistIfSessionTrack, showToast]
   );
 
   const removeTrackFromPlaylist = useCallback((playlistId: string, trackId: string) => {

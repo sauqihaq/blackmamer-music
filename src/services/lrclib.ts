@@ -68,8 +68,21 @@ export async function fetchSyncedLyrics(
   artist: string,
   duration?: number
 ): Promise<LyricLine[]> {
-  const cleanTitle = cleanQuery(title);
-  const cleanArtist = cleanQuery(artist).replace(/^@/, '');
+  let cleanArtist = cleanQuery(artist)
+    .replace(/^@/, '')
+    .replace(/\s*-\s*topic$/i, '')
+    .replace(/\s*vevo$/i, '')
+    .trim();
+  let cleanTitle = cleanQuery(title);
+  const dash = cleanTitle.indexOf(' - ');
+  if (dash > 0) {
+    const left = cleanTitle.slice(0, dash).trim();
+    const right = cleanTitle.slice(dash + 3).trim();
+    if (left && right && (left.toLowerCase().includes(cleanArtist.toLowerCase()) || cleanArtist.toLowerCase().includes(left.toLowerCase()))) {
+      cleanArtist = left;
+      cleanTitle = right;
+    }
+  }
   if (!cleanTitle || !cleanArtist || cleanArtist.toLowerCase() === 'local file') return [];
 
   const cacheKey = `${cleanArtist.toLowerCase()}::${cleanTitle.toLowerCase()}`;

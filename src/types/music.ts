@@ -93,6 +93,7 @@ export interface AudiusConfig {
 
 export interface YouTubeConfig {
   enabled: boolean;
+  autoFull: boolean;
   proxyUrl: string;
   apiKey: string;
 }

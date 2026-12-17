@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { FolderOpen, Link2, Pause, Play, RefreshCw } from 'lucide-react';
+import { FolderOpen, Link2, Pause, Play, PlaySquare, RefreshCw } from 'lucide-react';
 import {
   GlassCircleButton,
   GlassPillButton,
@@ -212,8 +212,12 @@ export const HomeView: React.FC = () => {
               }
               className="glass-card inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold text-white/95 hover:text-white"
             >
-              <Link2 size={14} className="text-white" />
-              <span>{featured.isPreview ? 'Full via YT / SC' : 'Paste Link'}</span>
+              {featured.isPreview ? (
+                <PlaySquare size={14} className="text-red-400" />
+              ) : (
+                <Link2 size={14} className="text-white" />
+              )}
+              <span>{featured.isPreview ? 'Full via YouTube' : 'Paste Link'}</span>
             </button>
             <button
               type="button"
@@ -327,7 +331,7 @@ export const HomeView: React.FC = () => {
         </div>
         {hasCharts && (
           <p className="text-glass-shadow mt-2 px-2 text-[11px] text-white/70">
-            Chart live dari Apple iTunes &amp; Deezer memutar preview resmi 30 detik. Klik ikon awan pada lagu untuk putar versi penuh via YouTube / SoundCloud, atau import folder MP3 / hubungkan server Navidrome (otomatis ter-upgrade ke versi penuh).
+            Daftar chart diambil dari Apple iTunes &amp; Deezer. Saat diklik, lagu otomatis diputar <strong>full lewat YouTube resmi</strong> (jika <code>YOUTUBE_API_KEY</code> gratis sudah dipasang di Vercel; hasil disimpan di cache biar hemat kuota) — atau fallback ke preview 30 dtk / Paste Link manual.
           </p>
         )}
       </section>

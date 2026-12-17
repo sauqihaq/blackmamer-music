@@ -147,9 +147,9 @@ export const RightDrawer: React.FC = () => {
               <button
                 type="button"
                 onClick={() => openSoundCloudForTrack(currentTrack)}
-                className="mt-2 inline-flex cursor-pointer items-center gap-1 rounded-full border border-orange-300/35 bg-orange-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-orange-200 hover:bg-orange-500/30"
+                className="mt-2 inline-flex cursor-pointer items-center gap-1 rounded-full border border-red-400/35 bg-red-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-red-200 hover:bg-red-500/30"
               >
-                <Cloud size={10} /> Preview 30s • Cari Full
+                <PlaySquare size={10} /> Preview 30s • Cari Full YT
               </button>
             )}
           </div>

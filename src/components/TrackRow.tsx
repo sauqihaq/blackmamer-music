@@ -107,14 +107,14 @@ export const TrackRow: React.FC<TrackRowProps> = ({ track, index, queueIds, onRe
         {track.isPreview && (
           <button
             type="button"
-            title="Cari & putar versi penuh via YouTube / SoundCloud"
+            title="Putar versi full via YouTube / SoundCloud"
             onClick={(e) => {
               e.stopPropagation();
               openSoundCloudForTrack(track);
             }}
-            className="hidden h-6 w-6 cursor-pointer items-center justify-center rounded-full text-orange-300/85 transition hover:bg-orange-500/25 hover:text-orange-200 sm:inline-flex"
+            className="hidden h-6 w-6 cursor-pointer items-center justify-center rounded-full text-red-400/90 transition hover:bg-red-500/25 hover:text-red-300 sm:inline-flex"
           >
-            <Cloud size={13} />
+            <PlaySquare size={13} />
           </button>
         )}
         <HeartBurstButton

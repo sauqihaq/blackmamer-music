@@ -223,6 +223,19 @@ export const SettingsView: React.FC = () => {
         <p className="text-[11px] leading-relaxed text-white/75">
           Menempel link YouTube apa saja sudah <strong>100% gratis tanpa API key</strong>. Untuk fitur ketik &amp; cari langsung di tab Search, tambahkan <code>YOUTUBE_API_KEY</code> (kuota gratis Google Cloud: 10.000 unit/hari) di Vercel Environment Variables — atau tempel API key sendiri di bawah untuk penggunaan lokal. Pemutaran selalu menampilkan kotak video resmi kecil (min. 200×200 px) sesuai aturan YouTube.
         </p>
+        <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/15 bg-black/20 px-3.5 py-2.5">
+          <div>
+            <p className="text-xs font-semibold text-white">Otomatis putar full YouTube saat klik chart</p>
+            <p className="text-[10.5px] text-white/70">
+              Lagu 30s di Home/Search otomatis dicocokkan ke video YouTube resmi dan disimpan di cache browser (hemat kuota).
+            </p>
+          </div>
+          <GlassToggle
+            checked={settings.youtube.autoFull}
+            onChange={(v) => updateSettings({ youtube: { ...settings.youtube, autoFull: v } })}
+            label="Toggle auto-full YouTube"
+          />
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <input
             type="text"
