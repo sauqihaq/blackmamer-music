@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import { getActiveLyricIndex } from '../utils/format';
+import { syncEmbeddedEq } from '../audio/embeddedEq';
 import { AudioEngine, type PlaybackTimeSnapshot } from '../audio/AudioEngine';
 import { shareSoundCloudTrack } from '../services/community';
 import { resolveSoundCloudUrl } from '../audio/soundcloudWidget';
@@ -217,6 +218,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     youtube: {
       ...DEFAULT_SETTINGS.youtube,
       ...persisted.settings?.youtube,
+      proxyUrl: persisted.settings?.youtube?.proxyUrl || DEFAULT_SETTINGS.youtube.proxyUrl,
     },
     soundcloud: {
       ...DEFAULT_SETTINGS.soundcloud,
@@ -1058,6 +1060,10 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => {
     engineRef.current?.setEqualizer(eqEnabled, eqGains);
   }, [eqEnabled, eqGains]);
+
+  useEffect(() => {
+    syncEmbeddedEq(currentTrack?.source, eqEnabled ? eqGains : null);
+  }, [currentTrack?.source, currentTrack?.id, eqEnabled, eqGains]);
 
   // The optional Chrome tab EQ only processes audio outside our native filter graph.
   useEffect(() => {

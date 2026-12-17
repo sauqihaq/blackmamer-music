@@ -54,6 +54,11 @@ fn scan_music_folder(app: tauri::AppHandle, folder: Option<String>) -> Vec<Scann
 pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("player-eq")
+                .js_init_script_on_all_frames(include_str!("player-eq.js"))
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![scan_music_folder]);
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]

@@ -2,6 +2,7 @@ import React, { useCallback, useRef } from 'react';
 import { m } from 'framer-motion';
 import { useEqualizer, usePlayer } from '../context/PlayerContext';
 import { EQ_LABELS, EQ_PRESETS } from '../data/defaultCatalog';
+import { isTauri } from '../services/platform';
 import { GlassToggle } from './GlassButton';
 
 const SVG_W = 296;
@@ -53,14 +54,21 @@ export const EqualizerPopover: React.FC = () => {
     selectEqPreset,
     setEqBand,
   } = useEqualizer();
+  const [nativeStatus, setNativeStatus] = React.useState(() => document.documentElement.dataset.bmNativeEq);
   const [tabEq, setTabEq] = React.useState(() => document.documentElement.dataset.bmEq === 'on');
   React.useEffect(() => {
-    const update = () => setTabEq(document.documentElement.dataset.bmEq === 'on');
+    const update = () => {
+      setTabEq(document.documentElement.dataset.bmEq === 'on');
+      setNativeStatus(document.documentElement.dataset.bmNativeEq);
+    };
     window.addEventListener('bm-eq-status', update);
     update();
     return () => window.removeEventListener('bm-eq-status', update);
   }, []);
-  const supported = eqAvailable || tabEq;
+  const native = isTauri();
+  const embedded = currentTrack?.source === 'youtube' || currentTrack?.source === 'soundcloud';
+  const nativeEq = native && embedded && nativeStatus === 'active';
+  const supported = eqAvailable || tabEq || nativeEq;
   const svgRef = useRef<SVGSVGElement | null>(null);
   const draggingIdx = useRef<number | null>(null);
 
@@ -105,14 +113,23 @@ export const EqualizerPopover: React.FC = () => {
           <div>
             <h3 className="text-[15px] font-bold text-white">Equalizer</h3>
             <p className={`mt-0.5 text-[11px] ${supported && eqEnabled ? 'text-emerald-300' : 'text-white/70'}`}>
-              {!supported ? 'Tidak aktif di lagu ini' : !eqEnabled ? 'Nonaktif'
-                : (eqAvailable ? 'Aktif · ' : 'EQ tab aktif · ') + eqPreset}
+              {!eqEnabled ? 'Nonaktif' : nativeEq ? 'EQ ' + sourceName + ' aktif · ' + eqPreset
+                : supported ? (eqAvailable ? 'Aktif · ' : 'EQ tab aktif · ') + eqPreset
+                : native && embedded && nativeStatus !== 'unavailable' ? 'Menunggu audio ' + sourceName
+                : 'Tidak aktif di lagu ini'}
             </p>
           </div>
           <GlassToggle checked={eqEnabled} onChange={setEqEnabled} label="Toggle Equalizer" />
         </div>
 
-        {!supported && (
+        {native && !supported && eqEnabled && (
+          <p className="mb-3 rounded-xl bg-white/10 px-3 py-2 text-[11px] leading-relaxed text-white/85">
+            {embedded && nativeStatus !== 'unavailable'
+              ? 'Putar lagu untuk mengaktifkan EQ. Jika status tidak berubah, pemutar perangkat ini belum mendukung EQ untuk lagu ini.'
+              : 'Audio ini diputar tanpa EQ. Setelan tetap tersimpan untuk lagu yang didukung.'}
+          </p>
+        )}
+        {!native && !supported && (
           <p className="mb-3 rounded-xl bg-white/10 px-3 py-2 text-[11px] leading-relaxed text-white/85">
             {sourceName} memutar audio di luar EQ bawaan. Di Chrome desktop, aktifkan{' '}
             <a className="font-semibold text-white underline" href="/blackmamer-eq.zip" download>ekstensi Blackmamer EQ</a>{' '}

@@ -1,5 +1,7 @@
 import type { AppSettings, EqPresetName, Playlist, Track } from '../types/music';
 
+import { isTauri } from './platform';
+
 const KEY = 'blackmamer-music-state-v1';
 
 export interface PersistedState {
@@ -38,9 +40,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     autoFull: true,
     proxyUrl:
       (import.meta.env.VITE_YOUTUBE_PROXY_URL as string | undefined) ||
-      (typeof window !== 'undefined' && /^https?:$/i.test(window.location.protocol) && !window.location.hostname.includes('tauri')
-        ? '/api'
-        : ''),
+      (isTauri() ? 'https://blackmamer-music.vercel.app/api' : '/api'),
     apiKey: '',
   },
   soundcloud: {
