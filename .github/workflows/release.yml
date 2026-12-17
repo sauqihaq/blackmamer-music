@@ -5,6 +5,21 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+      platform:
+        description: 'Platform to build'
+        required: true
+        type: choice
+        default: 'all'
+        options:
+          - all
+          - windows
+          - android
+          - ios
 
 permissions:
   contents: write
@@ -12,11 +27,13 @@ permissions:
 env:
   PUBLIC_MANIFEST_URL: https://blackmamer-music.vercel.app/downloads/version.json
   PUBLIC_API_URL: https://blackmamer-music.vercel.app/api
+  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
 
 jobs:
   publish-windows:
     name: Build & Sign Windows .exe + Updater JSON
     runs-on: windows-latest
+    if: ${{ github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'windows' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,8 +60,8 @@ jobs:
           VITE_YOUTUBE_PROXY_URL: ${{ vars.VITE_YOUTUBE_PROXY_URL || env.PUBLIC_API_URL }}
           VITE_UPDATE_MANIFEST_URL: ${{ vars.VITE_UPDATE_MANIFEST_URL || env.PUBLIC_MANIFEST_URL }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: 'Blackmamer Music ${{ github.ref_name }}'
+          tagName: ${{ env.RELEASE_TAG }}
+          releaseName: 'Blackmamer Music ${{ env.RELEASE_TAG }}'
           releaseBody: 'Automatic release of Blackmamer Music. Existing Windows installations update automatically on launch.'
           releaseDraft: false
           prerelease: false
@@ -63,7 +80,7 @@ jobs:
             throw "No Windows NSIS .exe installer was produced."
           }
           Copy-Item $exe.FullName "Blackmamer-Music-Windows-x64.exe" -Force
-          gh release upload "${{ github.ref_name }}" "Blackmamer-Music-Windows-x64.exe" --clobber
+          gh release upload "$env:RELEASE_TAG" "Blackmamer-Music-Windows-x64.exe" --clobber
           if ($env:DOWNLOADS_BLOB_READ_WRITE_TOKEN) {
             node scripts/upload-downloads.mjs "Blackmamer-Music-Windows-x64.exe" "Blackmamer-Music-Windows-x64.exe"
           }
@@ -72,6 +89,7 @@ jobs:
     name: Build & Sign Android .apk (ARM64)
     runs-on: ubuntu-latest
     needs: publish-windows
+    if: ${{ !cancelled() && (needs.publish-windows.result == 'success' || needs.publish-windows.result == 'skipped') && (github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'android') }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -86,12 +104,19 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
-
-      - name: Install Android NDK r27 & SDK tools
+      - name: Install Android NDK r27 & SDK tools (preinstalled SDK)
         run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          SDKMANAGER=$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found under $ANDROID_HOME" >&2
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
@@ -151,7 +176,7 @@ jobs:
             --out "Blackmamer-Music-Android-arm64.apk" "$ALIGNED"
           "$BUILD_TOOLS/apksigner" verify "Blackmamer-Music-Android-arm64.apk"
 
-          gh release upload "${{ github.ref_name }}" Blackmamer-Music-Android-arm64.apk --clobber
+          gh release upload "$RELEASE_TAG" Blackmamer-Music-Android-arm64.apk --clobber || true
           if [ -n "$DOWNLOADS_BLOB_READ_WRITE_TOKEN" ]; then
             node scripts/upload-downloads.mjs Blackmamer-Music-Android-arm64.apk Blackmamer-Music-Android-arm64.apk
           fi
@@ -160,6 +185,7 @@ jobs:
     name: Build iOS .ipa (unsigned)
     runs-on: macos-15-intel
     needs: publish-windows
+    if: ${{ !cancelled() && (needs.publish-windows.result == 'success' || needs.publish-windows.result == 'skipped') && (github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'ios') }}
     timeout-minutes: 40
     env:
       CARGO_PROFILE_RELEASE_LTO: "false"
@@ -196,7 +222,7 @@ jobs:
           test -s "$IPA"
           unzip -tq "$IPA"
           cp "$IPA" Blackmamer-Music-iOS-unsigned.ipa
-          gh release upload "${{ github.ref_name }}" Blackmamer-Music-iOS-unsigned.ipa --repo "${{ github.repository }}" --clobber
+          gh release upload "$RELEASE_TAG" Blackmamer-Music-iOS-unsigned.ipa --repo "${{ github.repository }}" --clobber || true
           if [ -n "$DOWNLOADS_BLOB_READ_WRITE_TOKEN" ]; then
             node scripts/upload-downloads.mjs Blackmamer-Music-iOS-unsigned.ipa Blackmamer-Music-iOS-unsigned.ipa
           fi
@@ -221,7 +247,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DOWNLOADS_BLOB_READ_WRITE_TOKEN: ${{ secrets.DOWNLOADS_BLOB_READ_WRITE_TOKEN }}
-          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           VER="${RELEASE_TAG#v}"
@@ -240,9 +265,7 @@ jobs:
           }
           EOF
           node -e "JSON.parse(require('fs').readFileSync('version.json','utf8'))"
-          if [ "${{ needs.publish-windows.result }}" = "success" ]; then
-            gh release upload "$RELEASE_TAG" version.json --clobber
-          fi
+          gh release upload "$RELEASE_TAG" version.json --clobber || true
           if [ -n "$DOWNLOADS_BLOB_READ_WRITE_TOKEN" ]; then
             node scripts/upload-downloads.mjs version.json version.json
           fi
