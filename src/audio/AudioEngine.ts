@@ -40,7 +40,52 @@ function isHtmlSource(source: Track['source'] | undefined): boolean {
   );
 }
 
+// iOS/iPadOS WebKit suspends AudioContext on screen lock, silencing any <audio>
+// routed through createMediaElementSource. Play <audio> directly there instead.
+function preferDirectHtmlAudio(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  return /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+}
+
+function enablePlaybackAudioSession(): void {
+  if (typeof navigator === 'undefined') return;
+  const nav = navigator as Navigator & { audioSession?: { type?: string } };
+  try {
+    if (nav.audioSession && nav.audioSession.type !== 'playback') {
+      nav.audioSession.type = 'playback';
+    }
+  } catch {
+    // Audio Session API is not supported in this browser
+  }
+}
+
+function inferImageMime(url: string): string | undefined {
+  const clean = url.split('?')[0].toLowerCase();
+  if (clean.endsWith('.webp')) return 'image/webp';
+  if (clean.endsWith('.png')) return 'image/png';
+  if (clean.endsWith('.jpg') || clean.endsWith('.jpeg')) return 'image/jpeg';
+  return undefined;
+}
+
+function attachHiddenAudioElement(audio: HTMLAudioElement): void {
+  audio.setAttribute('playsinline', '');
+  audio.setAttribute('webkit-playsinline', '');
+  audio.setAttribute('aria-hidden', 'true');
+  audio.style.position = 'fixed';
+  audio.style.width = '0';
+  audio.style.height = '0';
+  audio.style.pointerEvents = 'none';
+  audio.style.opacity = '0';
+  if (typeof document !== 'undefined' && document.body && !audio.isConnected) {
+    document.body.appendChild(audio);
+  }
+}
+
 export class AudioEngine {
+  private readonly directHtmlOnly = preferDirectHtmlAudio();
+  private onVisibilityChange: (() => void) | null = null;
+  private switchingHtml = false;
   private ctx: AudioContext | null = null;
   private eqFilters: BiquadFilterNode[] = [];
   private masterGain: GainNode | null = null;
@@ -148,7 +193,16 @@ export class AudioEngine {
       onError: (msg) => this.callbacks.onError(msg),
     });
 
+    enablePlaybackAudioSession();
     this.setupMediaSessionHandlers();
+    if (typeof document !== 'undefined') {
+      this.onVisibilityChange = () => {
+        if (document.visibilityState === 'visible' && this.isPlaying && this.ctx?.state === 'suspended') {
+          void this.ctx.resume().catch(() => {});
+        }
+      };
+      document.addEventListener('visibilitychange', this.onVisibilityChange);
+    }
   }
 
   private ensureContext(): AudioContext {
@@ -194,11 +248,39 @@ export class AudioEngine {
     return ctx;
   }
 
+  private bindLockScreenAudioEvents(audio: HTMLAudioElement, isDirect: boolean): void {
+    const isActiveElement = () =>
+      isHtmlSource(this.currentTrack?.source) && (isDirect ? this.usingDirectFallback : !this.usingDirectFallback);
+
+    audio.addEventListener('pause', () => {
+      if (this.switchingHtml || !isActiveElement() || !this.htmlPlaybackRequested || !this.isPlaying || audio.ended) return;
+      this.htmlPlaybackRequested = false;
+      this.isPlaying = false;
+      this.stopTicking();
+      this.callbacks.onPlayStateChange(false);
+      this.updateMediaSessionState();
+    });
+
+    audio.addEventListener('play', () => {
+      if (!isActiveElement() || this.isPlaying) return;
+      enablePlaybackAudioSession();
+      this.htmlPlaybackRequested = true;
+      this.isPlaying = true;
+      this.callbacks.onPlayStateChange(true);
+      this.startTicking();
+      this.updateMediaSessionState();
+    });
+  }
+
   private ensureHtmlAudio(): HTMLAudioElement {
     if (this.htmlAudio) return this.htmlAudio;
     const audio = new Audio();
-    audio.crossOrigin = 'anonymous';
+    if (!this.directHtmlOnly) {
+      audio.crossOrigin = 'anonymous';
+    }
     audio.preload = 'metadata';
+    attachHiddenAudioElement(audio);
+    this.bindLockScreenAudioEvents(audio, false);
     audio.addEventListener('loadedmetadata', () => {
       if (isHtmlSource(this.currentTrack?.source) && !this.usingDirectFallback) {
         if (Number.isFinite(audio.duration) && audio.duration > 0) {
@@ -239,6 +321,8 @@ export class AudioEngine {
     if (!this.directAudio) {
       const da = new Audio();
       da.preload = 'auto';
+      attachHiddenAudioElement(da);
+      this.bindLockScreenAudioEvents(da, true);
       da.addEventListener('loadedmetadata', () => {
         if (this.usingDirectFallback && this.currentTrack && Number.isFinite(da.duration) && da.duration > 0) {
           this.duration = da.duration;
@@ -266,6 +350,7 @@ export class AudioEngine {
       this.isPlaying = true;
       this.callbacks.onPlayStateChange(true);
       this.startTicking();
+      this.updateMediaSessionState();
     } catch {
       if (seq !== this.loadSeq) return;
       this.isPlaying = false;
@@ -400,10 +485,11 @@ export class AudioEngine {
     const prevSource = this.currentTrack?.source;
     const fade = useCrossfade && this.isPlaying ? Math.min(this.crossfade, 6) : 0.04;
 
+    if (autoplay) enablePlaybackAudioSession();
     this.usingDirectFallback = false;
     this.htmlPlaybackRequested = autoplay && isHtmlSource(track.source);
     this.currentTrack = track;
-    this.callbacks.onEqAvailable(track.source === 'synth' || isHtmlSource(track.source));
+    this.callbacks.onEqAvailable(track.source === 'synth' || (isHtmlSource(track.source) && !this.directHtmlOnly));
     this.currentTime = Math.max(0, startAt);
     this.duration = track.duration || 180;
     this.emitTime();
@@ -440,6 +526,7 @@ export class AudioEngine {
         this.callbacks.onPlayStateChange(autoplay);
         await this.scBridge.playUrl(track.soundcloudUrl, autoplay);
       }
+      this.updateMediaSessionState();
       return;
     }
 
@@ -449,12 +536,16 @@ export class AudioEngine {
       this.fadeOutActiveSynth(fade);
       if (!track.audioUrl) return;
       const audio = this.ensureHtmlAudio();
-      this.connectHtmlToWebAudio(audio);
-      this.callbacks.onEqAvailable(Boolean(this.htmlMediaNode));
+      if (!this.directHtmlOnly) {
+        this.connectHtmlToWebAudio(audio);
+      }
+      this.callbacks.onEqAvailable(!this.directHtmlOnly && Boolean(this.htmlMediaNode));
       // Priming an idle preview must not start a download or autoplay a fallback.
+      this.switchingHtml = true;
       audio.preload = autoplay ? 'metadata' : 'none';
       audio.src = track.audioUrl;
       if (startAt > 0) audio.currentTime = startAt;
+      this.switchingHtml = false;
       if (this.htmlDeckGain && this.ctx) {
         const now = this.ctx.currentTime;
         this.htmlDeckGain.gain.cancelScheduledValues(now);
@@ -536,7 +627,8 @@ export class AudioEngine {
   async play(): Promise<void> {
     if (!this.currentTrack) return;
     if (this.isPlaying) return;
-    if (this.ctx?.state === 'suspended') void this.ctx.resume();
+    enablePlaybackAudioSession();
+    if (this.ctx?.state === 'suspended') void this.ctx.resume().catch(() => {});
 
     if (this.currentTrack.source === 'youtube') {
       this.ytBridge.play();
@@ -550,12 +642,13 @@ export class AudioEngine {
       this.scBridge.play();
       this.isPlaying = true;
       this.callbacks.onPlayStateChange(true);
+      this.updateMediaSessionState();
       return;
     }
 
     if (isHtmlSource(this.currentTrack.source)) {
       const el = this.usingDirectFallback ? this.directAudio : this.htmlAudio;
-      if (!this.usingDirectFallback) this.ensureContext();
+      if (!this.usingDirectFallback && !this.directHtmlOnly) this.ensureContext();
       if (el && el.src && !el.error) {
         const seq = this.loadSeq;
         this.htmlPlaybackRequested = true;
@@ -619,6 +712,7 @@ export class AudioEngine {
     } else if (this.currentTrack.source === 'synth' && this.isPlaying) {
       await this.loadTrack(this.currentTrack, true, target, false);
     }
+    this.updateMediaSessionState();
   }
 
   setVolume(vol: number, muted = this.muted): void {
@@ -679,11 +773,12 @@ export class AudioEngine {
       const artworkUrl = track.cover.startsWith('http')
         ? track.cover
         : new URL(track.cover, window.location.href).href;
+      const artworkType = inferImageMime(artworkUrl);
       navigator.mediaSession.metadata = new MediaMetadata({
         title: track.title,
         artist: track.artist,
         album: track.album || 'Blackmamer Music',
-        artwork: [{ src: artworkUrl, sizes: '512x512', type: 'image/webp' }],
+        artwork: [artworkType ? { src: artworkUrl, sizes: '512x512', type: artworkType } : { src: artworkUrl }],
       });
     } catch {
       // ignore
@@ -694,16 +789,34 @@ export class AudioEngine {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
     try {
       navigator.mediaSession.playbackState = this.isPlaying ? 'playing' : 'paused';
+      if (
+        typeof navigator.mediaSession.setPositionState === 'function' &&
+        Number.isFinite(this.duration) &&
+        this.duration > 0
+      ) {
+        const position = Math.max(0, Math.min(this.duration, this.currentTime || 0));
+        navigator.mediaSession.setPositionState({
+          duration: this.duration,
+          playbackRate: 1,
+          position,
+        });
+      }
     } catch {
       // ignore
     }
   }
 
   dispose(): void {
+    if (this.onVisibilityChange && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibilityChange);
+      this.onVisibilityChange = null;
+    }
     this.stopTicking();
     this.fadeOutActiveSynth(0.01);
     this.htmlAudio?.pause();
+    this.htmlAudio?.remove();
     this.directAudio?.pause();
+    this.directAudio?.remove();
     this.scBridge.dispose();
     this.ytBridge.dispose();
     void this.ctx?.close();
