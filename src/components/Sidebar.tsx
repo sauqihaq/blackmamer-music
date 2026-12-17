@@ -132,7 +132,7 @@ export const Sidebar: React.FC = () => {
       </div>
 
       {/* Navigation: signature concave active white tab + directional frosted-silver pills */}
-      <nav className="relative flex flex-col gap-3 pl-3.5">
+      <nav className="relative flex shrink-0 flex-col gap-3 pl-3.5">
         <span aria-hidden="true" className="nav-tab-active selection-light absolute inset-x-0 top-0 ml-3.5 h-11"
           style={{ transform: `translateY(${Math.max(0, activeIndex) * 3.5}rem)`, opacity: activeIndex < 0 ? 0 : 1 }} />
         {NAV_ITEMS.map(({ id, label, icon: Icon }) => {

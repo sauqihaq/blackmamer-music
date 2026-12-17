@@ -527,6 +527,7 @@ export class YouTubeBridge {
     try {
       await loadYouTubeIframeApi();
     } catch (err) {
+      if (seq !== this.initSeq || !this.container) return;
       this.callbacks.onStateChange(false);
       this.callbacks.onError(err instanceof Error ? err.message : 'YouTube Player gagal dimuat.');
       return;

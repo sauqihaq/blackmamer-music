@@ -61,6 +61,7 @@ export class AudioEngine {
   // Secondary plain audio fallback when a third-party server omits CORS headers
   private directAudio: HTMLAudioElement | null = null;
   private usingDirectFallback = false;
+  private htmlPlaybackRequested = false;
 
   // Official SoundCloud & YouTube iframe bridges
   private scBridge: SoundCloudBridge;
@@ -213,6 +214,7 @@ export class AudioEngine {
       }
     });
     audio.addEventListener('error', () => {
+      if (!this.htmlPlaybackRequested) return;
       if (isHtmlSource(this.currentTrack?.source) && !this.usingDirectFallback) {
         const track = this.currentTrack!;
         if (track.audioUrl && track.source !== 'local') {
@@ -247,7 +249,7 @@ export class AudioEngine {
         if (this.usingDirectFallback) this.callbacks.onEnded();
       });
       da.addEventListener('error', () => {
-        if (this.usingDirectFallback) {
+        if (this.usingDirectFallback && this.htmlPlaybackRequested) {
           this.isPlaying = false;
           this.callbacks.onPlayStateChange(false);
           this.callbacks.onError(`Stream unavailable for "${this.currentTrack?.title ?? 'track'}".`);
@@ -398,6 +400,8 @@ export class AudioEngine {
     const prevSource = this.currentTrack?.source;
     const fade = useCrossfade && this.isPlaying ? Math.min(this.crossfade, 6) : 0.04;
 
+    this.usingDirectFallback = false;
+    this.htmlPlaybackRequested = autoplay && isHtmlSource(track.source);
     this.currentTrack = track;
     this.callbacks.onEqAvailable(track.source === 'synth' || isHtmlSource(track.source));
     this.currentTime = Math.max(0, startAt);
@@ -439,7 +443,6 @@ export class AudioEngine {
       return;
     }
 
-    this.usingDirectFallback = false;
     this.directAudio?.pause();
 
     if (isHtmlSource(track.source)) {
@@ -448,6 +451,8 @@ export class AudioEngine {
       const audio = this.ensureHtmlAudio();
       this.connectHtmlToWebAudio(audio);
       this.callbacks.onEqAvailable(Boolean(this.htmlMediaNode));
+      // Priming an idle preview must not start a download or autoplay a fallback.
+      audio.preload = autoplay ? 'metadata' : 'none';
       audio.src = track.audioUrl;
       if (startAt > 0) audio.currentTime = startAt;
       if (this.htmlDeckGain && this.ctx) {
@@ -551,8 +556,15 @@ export class AudioEngine {
     if (isHtmlSource(this.currentTrack.source)) {
       const el = this.usingDirectFallback ? this.directAudio : this.htmlAudio;
       if (!this.usingDirectFallback) this.ensureContext();
-      if (el && el.src) {
-        await el.play().catch(() => {});
+      if (el && el.src && !el.error) {
+        const seq = this.loadSeq;
+        this.htmlPlaybackRequested = true;
+        try {
+          await el.play();
+        } catch {
+          return;
+        }
+        if (seq !== this.loadSeq || !this.htmlPlaybackRequested) return;
         this.isPlaying = true;
         this.callbacks.onPlayStateChange(true);
         this.startTicking();
@@ -567,6 +579,7 @@ export class AudioEngine {
   }
 
   pause(): void {
+    this.htmlPlaybackRequested = false;
     if (!this.isPlaying) return;
     if (this.currentTrack?.source === 'youtube') {
       this.ytBridge.pause();

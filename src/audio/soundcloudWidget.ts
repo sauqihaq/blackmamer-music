@@ -250,7 +250,7 @@ export class SoundCloudBridge {
 
     const iframe = document.createElement('iframe');
     iframe.title = 'SoundCloud Official Player';
-    iframe.allow = 'autoplay';
+    iframe.allow = 'autoplay; encrypted-media';
     iframe.width = '100%';
     iframe.height = '166';
     iframe.scrolling = 'no';
@@ -316,6 +316,8 @@ export class SoundCloudBridge {
       }
     });
     widget.bind(SC.Widget.Events.ERROR, () => {
+      if (!this.wantsPlay) return;
+      this.callbacks.onStateChange(false);
       this.callbacks.onError('SoundCloud track could not be played. It may be private or region-restricted.');
     });
 
@@ -361,6 +363,8 @@ export class SoundCloudBridge {
         },
       });
     } catch (err) {
+      if (id !== this.requestId) return;
+      this.callbacks.onStateChange(false);
       this.callbacks.onError(err instanceof Error ? err.message : 'SoundCloud unavailable');
     }
   }
