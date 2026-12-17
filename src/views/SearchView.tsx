@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Cloud, ExternalLink, Loader2, Play, Radio, Search, Server } from 'lucide-react';
-import { searchSoundCloudOfficial } from '../audio/soundcloudWidget';
+import { SoundCloudNotConfiguredError, searchSoundCloudOfficial } from '../audio/soundcloudWidget';
 import { GlassPillButton, SpotlightTiltCard, WhitePillButton } from '../components/GlassButton';
 import { TrackRow } from '../components/TrackRow';
 import { usePlayer } from '../context/PlayerContext';
@@ -49,6 +49,7 @@ export const SearchView: React.FC = () => {
   const [scResults, setScResults] = useState<SoundCloudSearchResult[]>([]);
   const [scLoading, setScLoading] = useState(false);
   const [scError, setScError] = useState('');
+  const [scNotConfigured, setScNotConfigured] = useState(false);
 
   const q = query.trim();
   const ql = q.toLowerCase();
@@ -85,9 +86,21 @@ export const SearchView: React.FC = () => {
         setScLoading(true);
         setScError('');
         void searchSoundCloudOfficial(q, settings.soundcloud)
-          .then((res) => { if (!cancelled) setScResults(res); })
+          .then((res) => {
+            if (!cancelled) {
+              setScNotConfigured(false);
+              setScResults(res);
+            }
+          })
           .catch((err) => {
-            if (!cancelled) setScError(err instanceof Error ? err.message : 'SoundCloud search failed.');
+            if (cancelled) return;
+            if (err instanceof SoundCloudNotConfiguredError) {
+              setScNotConfigured(true);
+              setScError('');
+            } else {
+              setScNotConfigured(false);
+              setScError(err instanceof Error ? err.message : 'SoundCloud search failed.');
+            }
           })
           .finally(() => { if (!cancelled) setScLoading(false); });
       }
@@ -150,9 +163,16 @@ export const SearchView: React.FC = () => {
     setScError('');
     try {
       const res = await searchSoundCloudOfficial(q, settings.soundcloud);
+      setScNotConfigured(false);
       setScResults(res);
     } catch (err) {
-      setScError(err instanceof Error ? err.message : 'SoundCloud search failed.');
+      if (err instanceof SoundCloudNotConfiguredError) {
+        setScNotConfigured(true);
+        setScError('');
+      } else {
+        setScNotConfigured(false);
+        setScError(err instanceof Error ? err.message : 'SoundCloud search failed.');
+      }
     } finally {
       setScLoading(false);
     }
@@ -367,18 +387,29 @@ export const SearchView: React.FC = () => {
               </div>
               <div className="glass-panel rounded-[24px] p-4">
                 {scError && <p className="mb-2 text-xs text-red-300">{scError}</p>}
-                {!hasScApi ? (
+                {!hasScApi || scNotConfigured ? (
                   <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
                     <p className="text-xs text-white/80">
-                      For live SoundCloud keyword search inside the app, configure your official SoundCloud Developer proxy/token in{' '}
-                      <button
-                        type="button"
-                        onClick={() => setView('settings')}
-                        className="cursor-pointer font-semibold text-white underline"
-                      >
-                        Settings
-                      </button>
-                      . Or open SoundCloud and paste any track link directly here.
+                      {scNotConfigured ? (
+                        <>
+                          SoundCloud proxy sudah terhubung, tetapi <code>SOUNDCLOUD_CLIENT_ID</code> &amp;{' '}
+                          <code>SOUNDCLOUD_CLIENT_SECRET</code> belum ditambahkan di Vercel Environment Variables.
+                          Sementara itu, kamu tetap bisa buka SoundCloud lalu paste link lagu langsung di sini.
+                        </>
+                      ) : (
+                        <>
+                          For live SoundCloud keyword search inside the app, configure your official SoundCloud
+                          Developer proxy/token in{' '}
+                          <button
+                            type="button"
+                            onClick={() => setView('settings')}
+                            className="cursor-pointer font-semibold text-white underline"
+                          >
+                            Settings
+                          </button>
+                          . Or open SoundCloud and paste any track link directly here.
+                        </>
+                      )}
                     </p>
                     <WhitePillButton
                       compact

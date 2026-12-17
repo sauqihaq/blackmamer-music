@@ -136,6 +136,15 @@ export async function resolveSoundCloudUrl(rawUrl: string): Promise<Track> {
   };
 }
 
+export class SoundCloudNotConfiguredError extends Error {
+  constructor() {
+    super('SOUNDCLOUD_PROXY_NOT_CONFIGURED');
+    this.name = 'SoundCloudNotConfiguredError';
+  }
+}
+
+const unconfiguredProxies = new Set<string>();
+
 /**
  * Search SoundCloud via the user's configured official SoundCloud Developer API
  * proxy or OAuth Bearer token / Client ID. Never uses scraped/unofficial keys.
@@ -154,6 +163,9 @@ export async function searchSoundCloudOfficial(
   if (!proxy && !token && !clientId) {
     return [];
   }
+  if (proxy && unconfiguredProxies.has(proxy)) {
+    throw new SoundCloudNotConfiguredError();
+  }
 
   const endpoint = proxy
     ? `${proxy}/tracks?q=${encodeURIComponent(q)}&limit=12`
@@ -168,6 +180,14 @@ export async function searchSoundCloudOfficial(
 
   const res = await fetch(endpoint, { headers });
   if (!res.ok) {
+    if (proxy) {
+      const payload = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
+      const msg = payload?.error || '';
+      if (res.status === 503 || payload?.code === 'NOT_CONFIGURED' || msg.includes('Missing SOUNDCLOUD_CLIENT_ID')) {
+        unconfiguredProxies.add(proxy);
+        throw new SoundCloudNotConfiguredError();
+      }
+    }
     throw new Error(`SoundCloud API returned ${res.status}. Check your credentials in Settings.`);
   }
   const items = (await res.json()) as Array<{

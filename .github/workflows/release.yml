@@ -36,6 +36,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          VITE_SOUNDCLOUD_PROXY_URL: ${{ vars.VITE_SOUNDCLOUD_PROXY_URL || 'https://blackmamer-music.vercel.app/api' }}
+          VITE_UPDATE_MANIFEST_URL: ${{ vars.VITE_UPDATE_MANIFEST_URL || 'https://github.com/sauqihaq/blackmamer-music/releases/latest/download/version.json' }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'Blackmamer Music ${{ github.ref_name }}'
@@ -58,7 +60,7 @@ jobs:
             downloads = @{
               windows = "https://github.com/$repo/releases/latest"
               android = "https://github.com/$repo/releases/latest/download/blackmamer-music-universal.apk"
-              ios = "https://testflight.apple.com"
+              ios = "https://blackmamer-music.vercel.app"
             }
           } | ConvertTo-Json -Depth 4
           $json | Out-File -FilePath version.json -Encoding utf8
@@ -97,6 +99,9 @@ jobs:
       - run: npx tauri android init --ci
       - run: npx tauri icon src-tauri/icons/app-icon-source.png
       - run: npx tauri android build --apk
+        env:
+          VITE_SOUNDCLOUD_PROXY_URL: ${{ vars.VITE_SOUNDCLOUD_PROXY_URL || 'https://blackmamer-music.vercel.app/api' }}
+          VITE_UPDATE_MANIFEST_URL: ${{ vars.VITE_UPDATE_MANIFEST_URL || 'https://github.com/sauqihaq/blackmamer-music/releases/latest/download/version.json' }}
 
       - name: Upload APK to GitHub Release
         env:
