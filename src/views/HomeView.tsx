@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Cloud, FolderOpen, Pause, Play, RefreshCw } from 'lucide-react';
+import { FolderOpen, Link2, Pause, Play, RefreshCw } from 'lucide-react';
 import {
   GlassCircleButton,
   GlassPillButton,
@@ -23,6 +23,7 @@ const CHART_TABS: Array<{ id: ChartCategory; label: string }> = [
 export const HomeView: React.FC = () => {
   const {
     tracks,
+    remoteTracks,
     charts,
     loadingCharts,
     refreshCharts,
@@ -211,8 +212,8 @@ export const HomeView: React.FC = () => {
               }
               className="glass-card inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold text-white/95 hover:text-white"
             >
-              <Cloud size={14} className="text-orange-300" />
-              <span>{featured.isPreview ? 'Full via SoundCloud' : 'Add SoundCloud'}</span>
+              <Link2 size={14} className="text-white" />
+              <span>{featured.isPreview ? 'Full via YT / SC' : 'Paste Link'}</span>
             </button>
             <button
               type="button"
@@ -289,6 +290,10 @@ export const HomeView: React.FC = () => {
         </div>
       </section>
 
+      {/* Curated remote catalog (public/catalog.json) when populated */}
+      {remoteTracks.length > 0 &&
+        renderCardGrid('Pilihan Blackmamer', 'Koleksi pilihan YouTube & SoundCloud', remoteTracks.slice(0, 8))}
+
       {/* Mainstream Chart Carousels */}
       {renderCardGrid('Viral Indonesia', 'Chart resmi paling banyak diputar di Indonesia', viralIndoRow, 'viral-id')}
       {renderCardGrid('Viral Internasional', 'Hits global yang sedang mendunia saat ini', viralIntlRow, 'viral-intl')}
@@ -322,7 +327,7 @@ export const HomeView: React.FC = () => {
         </div>
         {hasCharts && (
           <p className="text-glass-shadow mt-2 px-2 text-[11px] text-white/70">
-            Chart live dari Apple iTunes &amp; Deezer memutar preview resmi 30 detik. Klik ikon awan pada lagu untuk putar versi penuh via SoundCloud, atau import folder MP3 / hubungkan server Navidrome (otomatis ter-upgrade ke versi penuh).
+            Chart live dari Apple iTunes &amp; Deezer memutar preview resmi 30 detik. Klik ikon awan pada lagu untuk putar versi penuh via YouTube / SoundCloud, atau import folder MP3 / hubungkan server Navidrome (otomatis ter-upgrade ke versi penuh).
           </p>
         )}
       </section>

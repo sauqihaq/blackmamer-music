@@ -7,6 +7,7 @@ import { RightDrawer } from './components/RightDrawer';
 import { Sidebar } from './components/Sidebar';
 import { Titlebar } from './components/Titlebar';
 import { UpdateBanner } from './components/UpdateBanner';
+import { YouTubeStage } from './components/YouTubeStage';
 import { PlayerProvider, usePlayer } from './context/PlayerContext';
 import { HomeView } from './views/HomeView';
 
@@ -105,6 +106,9 @@ const AppShell: React.FC = () => {
         <AnimatePresence>{scModalOpen && <SoundCloudModal />}</AnimatePresence>
         <AnimatePresence>{createPlOpen && <CreatePlaylistModal />}</AnimatePresence>
       </Suspense>
+
+      {/* Persistent visible YouTube IFrame player (>= 200x200 px, stays visible across views & Immersive) */}
+      <YouTubeStage />
 
       <UpdateBanner />
 

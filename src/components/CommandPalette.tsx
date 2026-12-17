@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { m } from 'framer-motion';
-import { Cloud, ListMusic, Loader2, Plus, Search, Settings } from 'lucide-react';
+import { Cloud, ListMusic, Loader2, PlaySquare, Plus, Search, Settings } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { searchMainstreamTracks } from '../providers/charts';
 import type { Track } from '../types/music';
-import { formatTime, isValidSoundCloudUrl } from '../utils/format';
+import { formatTime, isValidSoundCloudUrl, isValidYouTubeUrl } from '../utils/format';
 
 export const CommandPalette: React.FC = () => {
   const {
@@ -15,6 +15,7 @@ export const CommandPalette: React.FC = () => {
     playTrack,
     openPlaylist,
     addSoundCloudUrl,
+    addYouTubeUrl,
     setCreatePlOpen,
     setScModalOpen,
     setView,
@@ -36,10 +37,12 @@ export const CommandPalette: React.FC = () => {
   }, [commandOpen]);
 
   const isScLink = isValidSoundCloudUrl(query);
+  const isYtLink = isValidYouTubeUrl(query);
+  const isAnyLink = isScLink || isYtLink;
 
   useEffect(() => {
     const q = query.trim();
-    if (!commandOpen || q.length < 2 || isScLink) {
+    if (!commandOpen || q.length < 2 || isAnyLink) {
       setLiveHits([]);
       setSearchingLive(false);
       return;
@@ -56,7 +59,7 @@ export const CommandPalette: React.FC = () => {
       window.clearTimeout(timer);
       ac.abort();
     };
-  }, [query, commandOpen, isScLink]);
+  }, [query, commandOpen, isAnyLink]);
 
   const items = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -66,9 +69,27 @@ export const CommandPalette: React.FC = () => {
       subtitle: string;
       right?: string;
       cover?: string;
-      kind: 'track' | 'playlist' | 'action' | 'soundcloud';
+      kind: 'track' | 'playlist' | 'action' | 'soundcloud' | 'youtube';
       run: () => void | Promise<void>;
     }> = [];
+
+    if (isYtLink) {
+      out.push({
+        id: 'import-yt',
+        title: 'Import & Play from YouTube',
+        subtitle: query.trim(),
+        kind: 'youtube',
+        run: async () => {
+          setImporting(true);
+          try {
+            await addYouTubeUrl(query.trim(), true);
+            setCommandOpen(false);
+          } finally {
+            setImporting(false);
+          }
+        },
+      });
+    }
 
     if (isScLink) {
       out.push({
@@ -104,7 +125,15 @@ export const CommandPalette: React.FC = () => {
       out.push({
         id: `tr-${t.id}`,
         title: t.title,
-        subtitle: `${t.artist} • ${t.source === 'audius' ? 'Audius' : t.source === 'soundcloud' ? 'SoundCloud' : 'Library'}`,
+        subtitle: `${t.artist} • ${
+          t.source === 'youtube'
+            ? 'YouTube'
+            : t.source === 'audius'
+            ? 'Audius'
+            : t.source === 'soundcloud'
+            ? 'SoundCloud'
+            : 'Library'
+        }`,
         right: formatTime(t.duration),
         cover: t.cover,
         kind: 'track',
@@ -151,11 +180,11 @@ export const CommandPalette: React.FC = () => {
       });
     }
 
-    if (!q || 'soundcloud'.includes(q)) {
+    if (!q || 'soundcloud'.includes(q) || 'youtube'.includes(q) || 'link'.includes(q) || 'paste'.includes(q)) {
       out.push({
         id: 'act-sc',
-        title: 'Add track from SoundCloud URL',
-        subtitle: 'Action • Paste any public track or set link',
+        title: 'Putar dari link YouTube / SoundCloud',
+        subtitle: 'Action • 100% gratis, tanpa API key',
         kind: 'soundcloud',
         run: () => {
           setCommandOpen(false);
@@ -189,7 +218,7 @@ export const CommandPalette: React.FC = () => {
     }
 
     return out;
-  }, [query, isScLink, tracks, liveHits, playlists, playTrack, openPlaylist, addSoundCloudUrl, setCommandOpen, setCreatePlOpen, setScModalOpen, setView]);
+  }, [query, isScLink, isYtLink, tracks, liveHits, playlists, playTrack, openPlaylist, addSoundCloudUrl, addYouTubeUrl, setCommandOpen, setCreatePlOpen, setScModalOpen, setView]);
 
   if (!commandOpen) return null;
 
@@ -230,7 +259,7 @@ export const CommandPalette: React.FC = () => {
               setQuery(e.target.value);
               setSelected(0);
             }}
-            placeholder="Search songs, artists, or paste a SoundCloud URL..."
+            placeholder="Cari lagu, artis, atau tempel link YouTube / SoundCloud..."
             className="flex-1 bg-transparent text-base font-medium text-white placeholder-white/50 outline-none"
           />
           <button
@@ -244,12 +273,12 @@ export const CommandPalette: React.FC = () => {
 
         <div className="glass-scroll max-h-[340px] overflow-y-auto px-3 py-3">
           <p className="mb-2 flex items-center gap-2 px-2.5 text-[10px] font-bold tracking-[0.14em] text-white/65 uppercase">
-            <span>{importing ? 'Resolving SoundCloud...' : searchingLive ? 'Mencari lagu...' : 'Results'}</span>
+            <span>{importing ? 'Memuat link...' : searchingLive ? 'Mencari lagu...' : 'Results'}</span>
             {(importing || searchingLive) && <Loader2 size={11} className="animate-spin" />}
           </p>
           {items.length === 0 ? (
             <div className="py-8 text-center text-xs text-white/65">
-              No matches found. Paste any public SoundCloud link to import it directly.
+              Tidak ada hasil. Tempel link YouTube atau SoundCloud apa saja untuk langsung diputar.
             </div>
           ) : (
             <div className="space-y-1">
@@ -273,7 +302,9 @@ export const CommandPalette: React.FC = () => {
                       />
                     ) : (
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-black/35 text-white">
-                        {item.kind === 'soundcloud' ? (
+                        {item.kind === 'youtube' ? (
+                          <PlaySquare size={17} className="text-red-400" />
+                        ) : item.kind === 'soundcloud' ? (
                           <Cloud size={17} className="text-orange-300" />
                         ) : item.kind === 'playlist' ? (
                           <ListMusic size={17} />

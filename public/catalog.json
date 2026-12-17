@@ -1,5 +1,30 @@
 {
   "version": "1.0.0",
-  "note": "Add extra direct MP3/M4A/OGG tracks or SoundCloud URLs here to push new songs remotely without rebuilding the app.",
+  "note": "Tambahkan lagu SoundCloud, YouTube, atau MP3 langsung di array tracks agar otomatis muncul di aplikasi semua pengguna tanpa build ulang.",
+  "_example_tracks": [
+    {
+      "id": "cur-yt-1",
+      "title": "Contoh Lagu YouTube",
+      "artist": "Nama Artis",
+      "album": "YouTube",
+      "genre": "Remix",
+      "duration": 210,
+      "cover": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+      "source": "youtube",
+      "youtubeId": "dQw4w9WgXcQ",
+      "permalink": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    },
+    {
+      "id": "cur-sc-1",
+      "title": "Contoh Lagu SoundCloud",
+      "artist": "Nama Artis",
+      "album": "SoundCloud",
+      "genre": "Remix",
+      "duration": 180,
+      "cover": "/covers/cover-vinyl.webp",
+      "source": "soundcloud",
+      "soundcloudUrl": "https://soundcloud.com/artist/track"
+    }
+  ],
   "tracks": []
 }

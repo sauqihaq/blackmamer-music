@@ -4,6 +4,7 @@ import {
   Maximize2,
   Pause,
   Play,
+  PlaySquare,
   Repeat,
   Repeat1,
   Shuffle,
@@ -97,6 +98,9 @@ export const PlayerDock: React.FC = () => {
             {currentTrack.title}
           </button>
           <p className="flex items-center gap-1 truncate text-[11.5px] text-white/70">
+            {currentTrack.source === 'youtube' && (
+              <PlaySquare size={11} className="shrink-0 text-red-400" />
+            )}
             {currentTrack.source === 'soundcloud' && (
               <Cloud size={11} className="shrink-0 text-orange-300" />
             )}

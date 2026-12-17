@@ -218,7 +218,7 @@ export const EqualizerPopover: React.FC = () => {
 
         {scActive && (
           <p className="mt-2.5 text-[10.5px] leading-snug text-white/65">
-            Note: EQ & crossfade apply to built-in, local, and direct-stream tracks. SoundCloud iframe audio is sandboxed by SoundCloud.
+            Note: EQ &amp; crossfade apply to built-in, local, and direct-stream tracks. SoundCloud &amp; YouTube iframe audio is sandboxed by their official players.
           </p>
         )}
       </m.div>

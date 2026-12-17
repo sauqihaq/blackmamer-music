@@ -5,6 +5,7 @@ import {
   Gauge,
   Keyboard,
   MessageSquareQuote,
+  PlaySquare,
   Radio,
   RefreshCw,
   Server,
@@ -206,46 +207,92 @@ export const SettingsView: React.FC = () => {
         </div>
       </section>
 
-      {/* Official SoundCloud API */}
+      {/* Official YouTube API (Free Tier) */}
       <section className="glass-panel space-y-3 rounded-[24px] p-5">
-        <div className="flex items-center gap-2.5">
-          <Cloud size={18} className="text-orange-300" />
-          <h2 className="text-sm font-bold text-white">SoundCloud Official API</h2>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <PlaySquare size={18} className="text-red-400" />
+            <h2 className="text-sm font-bold text-white">YouTube Official (Gratis)</h2>
+          </div>
+          <GlassToggle
+            checked={settings.youtube.enabled}
+            onChange={(v) => updateSettings({ youtube: { ...settings.youtube, enabled: v } })}
+            label="Toggle YouTube search"
+          />
         </div>
         <p className="text-[11px] leading-relaxed text-white/75">
-          Pasting any public SoundCloud URL already works out of the box via SoundCloud&apos;s official oEmbed &amp; HTML5 Widget. For live in-app keyword search, deploy this repo on Vercel with <code>SOUNDCLOUD_CLIENT_ID</code> &amp; <code>SOUNDCLOUD_CLIENT_SECRET</code> env vars and enter <code>https://your-app.vercel.app/api</code> below (or use <code>docs/soundcloud-proxy-worker.js</code>).
+          Menempel link YouTube apa saja sudah <strong>100% gratis tanpa API key</strong>. Untuk fitur ketik &amp; cari langsung di tab Search, tambahkan <code>YOUTUBE_API_KEY</code> (kuota gratis Google Cloud: 10.000 unit/hari) di Vercel Environment Variables — atau tempel API key sendiri di bawah untuk penggunaan lokal. Pemutaran selalu menampilkan kotak video resmi kecil (min. 200×200 px) sesuai aturan YouTube.
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <input
             type="text"
-            value={settings.soundcloud.proxyUrl}
+            value={settings.youtube.proxyUrl}
             onChange={(e) =>
-              updateSettings({ soundcloud: { ...settings.soundcloud, proxyUrl: e.target.value } })
+              updateSettings({ youtube: { ...settings.youtube, proxyUrl: e.target.value } })
             }
-            placeholder="Search Proxy URL (https://your-app.vercel.app/api)"
+            placeholder="Proxy URL (https://blackmamer-music.vercel.app/api)"
             className="w-full rounded-2xl border border-white/20 bg-black/30 px-3.5 py-2 text-xs text-white outline-none focus:border-white/55"
           />
           <input
-            type="text"
-            value={settings.soundcloud.clientId}
+            type="password"
+            value={settings.youtube.apiKey}
             onChange={(e) =>
-              updateSettings({ soundcloud: { ...settings.soundcloud, clientId: e.target.value } })
+              updateSettings({ youtube: { ...settings.youtube, apiKey: e.target.value } })
             }
-            placeholder="Official Client ID (optional)"
+            placeholder="YouTube Data API v3 Key (opsional, lokal)"
             className="w-full rounded-2xl border border-white/20 bg-black/30 px-3.5 py-2 text-xs text-white outline-none focus:border-white/55"
           />
         </div>
-        <input
-          type="password"
-          value={settings.soundcloud.accessToken}
-          onChange={(e) =>
-            updateSettings({
-              soundcloud: { ...settings.soundcloud, accessToken: e.target.value },
-            })
-          }
-          placeholder="OAuth 2.1 Access Token (optional, stored locally)"
-          className="w-full rounded-2xl border border-white/20 bg-black/30 px-3.5 py-2 text-xs text-white outline-none focus:border-white/55"
-        />
+      </section>
+
+      {/* SoundCloud (Free Paste Link + Optional Artist Pro API) */}
+      <section className="glass-panel space-y-3 rounded-[24px] p-5">
+        <div className="flex items-center gap-2.5">
+          <Cloud size={18} className="text-orange-300" />
+          <h2 className="text-sm font-bold text-white">SoundCloud (Gratis via Paste Link)</h2>
+        </div>
+        <p className="text-[11px] leading-relaxed text-white/75">
+          Menempel link lagu atau playlist SoundCloud sudah <strong>100% gratis tanpa API key</strong> lewat pemutar resmi oEmbed &amp; HTML5 Widget SoundCloud.
+        </p>
+        <details className="rounded-2xl border border-white/15 bg-black/20 px-3.5 py-2.5">
+          <summary className="cursor-pointer text-[11px] font-semibold text-white/80 hover:text-white">
+            Pengaturan API lanjutan (opsional — butuh SoundCloud Artist Pro)
+          </summary>
+          <p className="mt-2 text-[10.5px] leading-relaxed text-white/65">
+            SoundCloud mewajibkan langganan Artist Pro untuk mendaftar API key baru. Jika kamu sudah punya <code>SOUNDCLOUD_CLIENT_ID</code> &amp; <code>SOUNDCLOUD_CLIENT_SECRET</code>, pasang di Vercel lalu isi proxy di bawah (atau gunakan token sendiri).
+          </p>
+          <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
+            <input
+              type="text"
+              value={settings.soundcloud.proxyUrl}
+              onChange={(e) =>
+                updateSettings({ soundcloud: { ...settings.soundcloud, proxyUrl: e.target.value } })
+              }
+              placeholder="Search Proxy URL (opsional)"
+              className="w-full rounded-2xl border border-white/20 bg-black/30 px-3.5 py-2 text-xs text-white outline-none focus:border-white/55"
+            />
+            <input
+              type="text"
+              value={settings.soundcloud.clientId}
+              onChange={(e) =>
+                updateSettings({ soundcloud: { ...settings.soundcloud, clientId: e.target.value } })
+              }
+              placeholder="Official Client ID (opsional)"
+              className="w-full rounded-2xl border border-white/20 bg-black/30 px-3.5 py-2 text-xs text-white outline-none focus:border-white/55"
+            />
+          </div>
+          <input
+            type="password"
+            value={settings.soundcloud.accessToken}
+            onChange={(e) =>
+              updateSettings({
+                soundcloud: { ...settings.soundcloud, accessToken: e.target.value },
+              })
+            }
+            placeholder="OAuth 2.1 Access Token (opsional, disimpan lokal)"
+            className="mt-2.5 w-full rounded-2xl border border-white/20 bg-black/30 px-3.5 py-2 text-xs text-white outline-none focus:border-white/55"
+          />
+        </details>
       </section>
 
       {/* Auto-Updates */}

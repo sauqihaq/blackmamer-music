@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
 import { m } from 'framer-motion';
-import { Cloud, ExternalLink, Loader2, Play, X } from 'lucide-react';
+import { ClipboardPaste, Cloud, ExternalLink, Link2, Loader2, Play, PlaySquare, X } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { SOUNDCLOUD_CURATED_STARTERS } from '../data/defaultCatalog';
 import { openExternalUrl } from '../services/platform';
-import { isValidSoundCloudUrl } from '../utils/format';
+import { isValidSoundCloudUrl, isValidYouTubeUrl } from '../utils/format';
 import { WhitePillButton } from './GlassButton';
 
 export const SoundCloudModal: React.FC = () => {
-  const { scModalOpen, setScModalOpen, scSearchHint, addSoundCloudUrl, setView } = usePlayer();
+  const { scModalOpen, setScModalOpen, scSearchHint, addSoundCloudUrl, addYouTubeUrl } = usePlayer();
   const [url, setUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -17,20 +17,41 @@ export const SoundCloudModal: React.FC = () => {
 
   const handleImport = async (target: string) => {
     const clean = target.trim();
-    if (!isValidSoundCloudUrl(clean)) {
-      setError('Paste a valid SoundCloud URL (e.g. https://soundcloud.com/artist/track).');
+    const isSc = isValidSoundCloudUrl(clean);
+    const isYt = isValidYouTubeUrl(clean);
+    if (!isSc && !isYt) {
+      setError('Tempel link SoundCloud atau YouTube yang valid (contoh: https://youtu.be/... atau https://soundcloud.com/...).');
       return;
     }
     setError('');
     setLoading(true);
     try {
-      await addSoundCloudUrl(clean, true);
+      if (isYt) {
+        await addYouTubeUrl(clean, true);
+      } else {
+        await addSoundCloudUrl(clean, true);
+      }
       setUrl('');
       setScModalOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load SoundCloud link.');
+      setError(err instanceof Error ? err.message : 'Gagal memuat link lagu.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handlePasteAndPlay = async () => {
+    setError('');
+    try {
+      const clip = (await navigator.clipboard.readText()).trim();
+      if (!clip) {
+        setError('Clipboard kosong. Salin dulu link YouTube atau SoundCloud.');
+        return;
+      }
+      setUrl(clip);
+      await handleImport(clip);
+    } catch {
+      setError('Izin clipboard ditolak browser. Tekan Ctrl+V di kotak di bawah lalu klik Import & Play.');
     }
   };
 
@@ -45,19 +66,19 @@ export const SoundCloudModal: React.FC = () => {
         exit={{ opacity: 0, scale: 0.95, y: 12 }}
         role="dialog"
         aria-modal="true"
-        aria-label="Add from SoundCloud"
+        aria-label="Paste Link YouTube atau SoundCloud"
         onClick={(e) => e.stopPropagation()}
         className="glass-panel-strong w-full max-w-lg rounded-[26px] p-6"
       >
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-orange-500/25 text-orange-200 ring-1 ring-orange-300/35">
-              <Cloud size={18} />
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white ring-1 ring-white/30">
+              <Link2 size={17} />
             </div>
             <div>
-              <h3 className="text-base font-bold text-white">Add from SoundCloud</h3>
+              <h3 className="text-base font-bold text-white">Putar dari Link</h3>
               <p className="text-[11px] text-white/70">
-                Uses SoundCloud&apos;s official oEmbed &amp; HTML5 Widget — no API key needed
+                SoundCloud &amp; YouTube resmi — 100% gratis, tanpa API key
               </p>
             </div>
           </div>
@@ -85,7 +106,7 @@ export const SoundCloudModal: React.FC = () => {
               setUrl(e.target.value);
               setError('');
             }}
-            placeholder="https://soundcloud.com/artist/song-or-playlist"
+            placeholder="https://youtu.be/... atau https://soundcloud.com/..."
             className="w-full rounded-2xl border border-white/25 bg-black/35 px-4 py-3 text-sm text-white placeholder-white/45 outline-none focus:border-white/60"
             autoFocus
           />
@@ -93,17 +114,11 @@ export const SoundCloudModal: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
-              onClick={() =>
-                void openExternalUrl(
-                  scSearchHint
-                    ? `https://soundcloud.com/search/sounds?q=${encodeURIComponent(scSearchHint)}`
-                    : 'https://soundcloud.com/discover'
-                )
-              }
-              className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-white/85 hover:text-white"
+              disabled={loading}
+              onClick={() => void handlePasteAndPlay()}
+              className="glass-card inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/20"
             >
-              <ExternalLink size={12} />{' '}
-              {scSearchHint ? `Cari "${scSearchHint.slice(0, 28)}" di SoundCloud` : 'Browse SoundCloud'}
+              <ClipboardPaste size={13} /> Paste &amp; Play
             </button>
             <WhitePillButton type="submit" disabled={loading || !url.trim()}>
               {loading ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} className="fill-current" />}
@@ -112,7 +127,40 @@ export const SoundCloudModal: React.FC = () => {
           </div>
         </form>
 
-        <div className="mt-5 border-t border-white/15 pt-4">
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/15 pt-3.5">
+          <button
+            type="button"
+            onClick={() =>
+              void openExternalUrl(
+                scSearchHint
+                  ? `https://www.youtube.com/results?search_query=${encodeURIComponent(scSearchHint)}`
+                  : 'https://www.youtube.com'
+              )
+            }
+            className="glass-card inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-medium text-white/90 hover:text-white"
+          >
+            <PlaySquare size={12} className="text-red-400" />
+            {scSearchHint ? `Cari "${scSearchHint.slice(0, 22)}" di YouTube` : 'Buka YouTube'}
+            <ExternalLink size={10} className="opacity-70" />
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              void openExternalUrl(
+                scSearchHint
+                  ? `https://soundcloud.com/search/sounds?q=${encodeURIComponent(scSearchHint)}`
+                  : 'https://soundcloud.com/discover'
+              )
+            }
+            className="glass-card inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-medium text-white/90 hover:text-white"
+          >
+            <Cloud size={12} className="text-orange-300" />
+            {scSearchHint ? `Cari di SoundCloud` : 'Buka SoundCloud'}
+            <ExternalLink size={10} className="opacity-70" />
+          </button>
+        </div>
+
+        <div className="mt-4 border-t border-white/15 pt-3.5">
           <p className="mb-2.5 text-[10px] font-bold tracking-[0.14em] text-white/65 uppercase">
             Quick Starters
           </p>
@@ -133,19 +181,8 @@ export const SoundCloudModal: React.FC = () => {
               </button>
             ))}
           </div>
-          <p className="mt-3 text-[11px] text-white/65">
-            Want live SoundCloud keyword search inside the Search tab? Add your official SoundCloud API credentials or proxy in{' '}
-            <button
-              type="button"
-              onClick={() => {
-                setScModalOpen(false);
-                setView('settings');
-              }}
-              className="cursor-pointer font-semibold text-white underline"
-            >
-              Settings
-            </button>
-            .
+          <p className="mt-3 text-[11px] text-white/60">
+            Catatan: lagu YouTube memutar kotak video resmi kecil di layar (min. 200×200 px) sesuai aturan YouTube.
           </p>
         </div>
       </m.div>

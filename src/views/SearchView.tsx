@@ -1,6 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Cloud, ExternalLink, Loader2, Play, Radio, Search, Server } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ClipboardPaste,
+  Cloud,
+  ExternalLink,
+  Loader2,
+  Play,
+  PlaySquare,
+  Radio,
+  Search,
+  Server,
+} from 'lucide-react';
 import { SoundCloudNotConfiguredError, searchSoundCloudOfficial } from '../audio/soundcloudWidget';
+import { YouTubeNotConfiguredError, searchYouTubeOfficial } from '../audio/youtubePlayer';
 import { GlassPillButton, SpotlightTiltCard, WhitePillButton } from '../components/GlassButton';
 import { TrackRow } from '../components/TrackRow';
 import { usePlayer } from '../context/PlayerContext';
@@ -8,11 +19,11 @@ import { searchAudiusTracks } from '../providers/audius';
 import { searchMainstreamTracks } from '../providers/charts';
 import { isSubsonicConfigured, searchSubsonicSongs } from '../providers/subsonic';
 import { openExternalUrl } from '../services/platform';
-import type { SoundCloudSearchResult, Track } from '../types/music';
-import { formatTime, isValidSoundCloudUrl } from '../utils/format';
+import type { SoundCloudSearchResult, Track, YouTubeSearchResult } from '../types/music';
+import { formatTime, isValidSoundCloudUrl, isValidYouTubeUrl } from '../utils/format';
 
-type FilterChip = 'All' | 'Hits' | 'Library' | 'SoundCloud' | 'Audius' | 'Server';
-const CHIPS: FilterChip[] = ['All', 'Hits', 'Library', 'SoundCloud', 'Audius', 'Server'];
+type FilterChip = 'All' | 'Hits' | 'YouTube' | 'SoundCloud' | 'Audius' | 'Library' | 'Server';
+const CHIPS: FilterChip[] = ['All', 'Hits', 'YouTube', 'SoundCloud', 'Audius', 'Library', 'Server'];
 
 const QUICK_SEARCH_CARDS = [
   'Bernadya',
@@ -32,9 +43,12 @@ export const SearchView: React.FC = () => {
     openPlaylist,
     addSoundCloudUrl,
     addSoundCloudResult,
+    addYouTubeUrl,
+    addYouTubeResult,
     setScModalOpen,
     setView,
     settings,
+    showToast,
   } = usePlayer();
   const [query, setQuery] = useState('');
   const [chip, setChip] = useState<FilterChip>('All');
@@ -46,14 +60,29 @@ export const SearchView: React.FC = () => {
   const [audiusLoading, setAudiusLoading] = useState(false);
 
   const [subResults, setSubResults] = useState<Track[]>([]);
+
+  const [ytResults, setYtResults] = useState<YouTubeSearchResult[]>([]);
+  const [ytLoading, setYtLoading] = useState(false);
+  const [ytError, setYtError] = useState('');
+  const [ytNotConfigured, setYtNotConfigured] = useState(false);
+  const [ytSearchedQuery, setYtSearchedQuery] = useState('');
+  const ytReqRef = useRef(0);
+
   const [scResults, setScResults] = useState<SoundCloudSearchResult[]>([]);
   const [scLoading, setScLoading] = useState(false);
   const [scError, setScError] = useState('');
   const [scNotConfigured, setScNotConfigured] = useState(false);
+  const [pasting, setPasting] = useState(false);
 
   const q = query.trim();
   const ql = q.toLowerCase();
   const isScUrl = isValidSoundCloudUrl(q);
+  const isYtUrl = isValidYouTubeUrl(q);
+  const isAnyUrl = isScUrl || isYtUrl;
+
+  const hasYtApi =
+    settings.youtube.enabled &&
+    Boolean(settings.youtube.proxyUrl.trim() || settings.youtube.apiKey.trim());
   const hasScApi = Boolean(
     settings.soundcloud.proxyUrl.trim() ||
       settings.soundcloud.accessToken.trim() ||
@@ -61,9 +90,9 @@ export const SearchView: React.FC = () => {
   );
   const hasSubsonic = isSubsonicConfigured(settings.subsonic);
 
-  // Instant debounced live search: Mainstream (iTunes/Deezer) + SoundCloud (when API configured) + Audius + Subsonic
+  // Instant debounced search for zero-quota-cost providers (iTunes/Deezer, Audius, Subsonic, optional SC)
   useEffect(() => {
-    if (q.length < 2 || isScUrl) {
+    if (q.length < 2 || isAnyUrl) {
       setMainstreamResults([]);
       setAudiusResults([]);
       setSubResults([]);
@@ -71,6 +100,11 @@ export const SearchView: React.FC = () => {
       setScError('');
       setMainstreamLoading(false);
       setAudiusLoading(false);
+      if (q.length < 2) {
+        setYtResults([]);
+        setYtError('');
+        setYtSearchedQuery('');
+      }
       return;
     }
     let cancelled = false;
@@ -78,9 +112,13 @@ export const SearchView: React.FC = () => {
     const timer = window.setTimeout(() => {
       setMainstreamLoading(true);
       void searchMainstreamTracks(q, { limit: 14, signal: ac.signal })
-        .then((res) => { if (!cancelled) setMainstreamResults(res); })
+        .then((res) => {
+          if (!cancelled) setMainstreamResults(res);
+        })
         .catch(() => {})
-        .finally(() => { if (!cancelled) setMainstreamLoading(false); });
+        .finally(() => {
+          if (!cancelled) setMainstreamLoading(false);
+        });
 
       if (hasScApi) {
         setScLoading(true);
@@ -102,19 +140,27 @@ export const SearchView: React.FC = () => {
               setScError(err instanceof Error ? err.message : 'SoundCloud search failed.');
             }
           })
-          .finally(() => { if (!cancelled) setScLoading(false); });
+          .finally(() => {
+            if (!cancelled) setScLoading(false);
+          });
       }
 
       if (settings.audius.enabled) {
         setAudiusLoading(true);
         void searchAudiusTracks(q, { limit: 8, apiKey: settings.audius.apiKey, signal: ac.signal })
-          .then((res) => { if (!cancelled) setAudiusResults(res); })
+          .then((res) => {
+            if (!cancelled) setAudiusResults(res);
+          })
           .catch(() => {})
-          .finally(() => { if (!cancelled) setAudiusLoading(false); });
+          .finally(() => {
+            if (!cancelled) setAudiusLoading(false);
+          });
       }
       if (hasSubsonic) {
         void searchSubsonicSongs(settings.subsonic, q)
-          .then((res) => { if (!cancelled) setSubResults(res); })
+          .then((res) => {
+            if (!cancelled) setSubResults(res);
+          })
           .catch(() => {});
       }
     }, 320);
@@ -123,7 +169,56 @@ export const SearchView: React.FC = () => {
       window.clearTimeout(timer);
       ac.abort();
     };
-  }, [q, isScUrl, hasScApi, settings.soundcloud, settings.audius.enabled, settings.audius.apiKey, hasSubsonic, settings.subsonic]);
+  }, [
+    q,
+    isAnyUrl,
+    hasScApi,
+    settings.soundcloud,
+    settings.audius.enabled,
+    settings.audius.apiKey,
+    hasSubsonic,
+    settings.subsonic,
+  ]);
+
+  // Quota-aware YouTube search (runs on Enter, clicking "Cari YouTube", or when on YouTube chip)
+  const runYouTubeSearch = useCallback(
+    async (term: string) => {
+      const clean = term.trim();
+      if (clean.length < 2 || !hasYtApi) return;
+      const reqId = ++ytReqRef.current;
+      setYtLoading(true);
+      setYtError('');
+      try {
+        const res = await searchYouTubeOfficial(clean, settings.youtube);
+        if (reqId !== ytReqRef.current) return;
+        setYtNotConfigured(false);
+        setYtResults(res);
+        setYtSearchedQuery(clean.toLowerCase());
+      } catch (err) {
+        if (reqId !== ytReqRef.current) return;
+        if (err instanceof YouTubeNotConfiguredError) {
+          setYtNotConfigured(true);
+          setYtError('');
+        } else {
+          setYtNotConfigured(false);
+          setYtError(err instanceof Error ? err.message : 'Pencarian YouTube gagal.');
+        }
+      } finally {
+        if (reqId === ytReqRef.current) setYtLoading(false);
+      }
+    },
+    [hasYtApi, settings.youtube]
+  );
+
+  // When user switches directly to the YouTube tab, run search once after a gentle pause
+  useEffect(() => {
+    if (chip !== 'YouTube' || q.length < 2 || isAnyUrl || !hasYtApi || ytNotConfigured) return;
+    if (ytSearchedQuery === ql) return;
+    const t = window.setTimeout(() => {
+      void runYouTubeSearch(q);
+    }, 650);
+    return () => window.clearTimeout(t);
+  }, [chip, q, ql, isAnyUrl, hasYtApi, ytNotConfigured, ytSearchedQuery, runYouTubeSearch]);
 
   const localMatches = useMemo(() => {
     if (!ql) return [];
@@ -143,39 +238,201 @@ export const SearchView: React.FC = () => {
     return playlists.filter((p) => p.name.toLowerCase().includes(ql));
   }, [playlists, ql]);
 
-  const runSoundCloudAction = async () => {
-    if (!q) return;
-    if (isScUrl) {
+  const importDirectLink = async (raw: string) => {
+    const clean = raw.trim();
+    if (isValidYouTubeUrl(clean)) {
+      setYtLoading(true);
+      setYtError('');
+      try {
+        await addYouTubeUrl(clean, true);
+        setQuery('');
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Gagal memuat link YouTube.';
+        setYtError(msg);
+        showToast(msg, 'error');
+      } finally {
+        setYtLoading(false);
+      }
+      return true;
+    }
+    if (isValidSoundCloudUrl(clean)) {
       setScLoading(true);
       setScError('');
       try {
-        await addSoundCloudUrl(q, true);
+        await addSoundCloudUrl(clean, true);
         setQuery('');
       } catch (err) {
-        setScError(err instanceof Error ? err.message : 'Failed to import SoundCloud URL.');
+        const msg = err instanceof Error ? err.message : 'Gagal memuat link SoundCloud.';
+        setScError(msg);
+        showToast(msg, 'error');
       } finally {
         setScLoading(false);
       }
+      return true;
+    }
+    return false;
+  };
+
+  const handlePasteAndPlay = async () => {
+    setPasting(true);
+    try {
+      const clip = (await navigator.clipboard.readText()).trim();
+      if (!clip) {
+        showToast('Clipboard kosong. Salin dulu link YouTube atau SoundCloud.', 'error');
+        return;
+      }
+      const ok = await importDirectLink(clip);
+      if (!ok) {
+        showToast('Clipboard bukan link YouTube / SoundCloud yang valid.', 'error');
+      }
+    } catch {
+      setScModalOpen(true);
+    } finally {
+      setPasting(false);
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (!q) return;
+    if (isAnyUrl) {
+      await importDirectLink(q);
       return;
     }
-    if (!hasScApi) return;
-    setScLoading(true);
-    setScError('');
-    try {
-      const res = await searchSoundCloudOfficial(q, settings.soundcloud);
-      setScNotConfigured(false);
-      setScResults(res);
-    } catch (err) {
-      if (err instanceof SoundCloudNotConfiguredError) {
-        setScNotConfigured(true);
-        setScError('');
-      } else {
-        setScNotConfigured(false);
-        setScError(err instanceof Error ? err.message : 'SoundCloud search failed.');
-      }
-    } finally {
-      setScLoading(false);
+    if (hasYtApi && !ytNotConfigured) {
+      void runYouTubeSearch(q);
     }
+    if (hasScApi && !scNotConfigured) {
+      setScLoading(true);
+      setScError('');
+      try {
+        const res = await searchSoundCloudOfficial(q, settings.soundcloud);
+        setScNotConfigured(false);
+        setScResults(res);
+      } catch (err) {
+        if (err instanceof SoundCloudNotConfiguredError) {
+          setScNotConfigured(true);
+          setScError('');
+        } else {
+          setScNotConfigured(false);
+          setScError(err instanceof Error ? err.message : 'SoundCloud search failed.');
+        }
+      } finally {
+        setScLoading(false);
+      }
+    }
+  };
+
+  const ytIsStale = ytSearchedQuery !== ql;
+
+  const renderYouTubeSection = () => {
+    if (!settings.youtube.enabled || (chip !== 'All' && chip !== 'YouTube')) return null;
+    return (
+      <section>
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h2 className="text-glass-shadow flex items-center gap-2 text-sm font-bold text-white">
+              <PlaySquare size={15} className="text-red-400" /> YouTube Resmi
+              {ytSearchedQuery === ql && !ytLoading ? ` (${ytResults.length})` : ''}
+              {ytLoading && <Loader2 size={13} className="animate-spin" />}
+            </h2>
+            <span className="hidden rounded-full border border-white/20 bg-black/30 px-2 py-0.5 text-[10px] text-white/70 sm:inline">
+              Video tampil di layar (≥ 200×200 px)
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void openExternalUrl(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`)}
+            className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-white/80 hover:text-white"
+          >
+            Buka YouTube <ExternalLink size={11} />
+          </button>
+        </div>
+
+        <div className="glass-panel rounded-[24px] p-4">
+          {ytError && <p className="mb-2 text-xs text-red-300">{ytError}</p>}
+
+          {!hasYtApi || ytNotConfigured ? (
+            <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+              <p className="text-xs leading-relaxed text-white/80">
+                Tempel link YouTube apa saja langsung jalan <strong>100% gratis</strong> tanpa API key. Untuk ketik &amp; cari langsung di sini, tambahkan <code>YOUTUBE_API_KEY</code> gratis (Google Cloud) di Vercel atau{' '}
+                <button
+                  type="button"
+                  onClick={() => setView('settings')}
+                  className="cursor-pointer font-semibold text-white underline"
+                >
+                  Settings
+                </button>
+                .
+              </p>
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={pasting}
+                  onClick={() => void handlePasteAndPlay()}
+                  className="glass-card inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/20"
+                >
+                  <ClipboardPaste size={12} /> Paste &amp; Play
+                </button>
+                <WhitePillButton
+                  compact
+                  onClick={() =>
+                    void openExternalUrl(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`)
+                  }
+                >
+                  <ExternalLink size={12} /> Buka YouTube
+                </WhitePillButton>
+              </div>
+            </div>
+          ) : ytLoading && ytIsStale ? (
+            <p className="flex items-center justify-center gap-2 py-4 text-xs text-white/75">
+              <Loader2 size={13} className="animate-spin" /> Mencari di YouTube...
+            </p>
+          ) : ytIsStale ? (
+            <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+              <p className="text-xs text-white/80">
+                Tekan <strong>Enter</strong> atau klik tombol di samping untuk mencari &ldquo;{q}&rdquo; di YouTube{' '}
+                <span className="text-white/60">(hemat kuota gratis 10.000 unit/hari)</span>.
+              </p>
+              <WhitePillButton compact onClick={() => void runYouTubeSearch(q)}>
+                <Search size={12} /> Cari YouTube
+              </WhitePillButton>
+            </div>
+          ) : ytResults.length === 0 ? (
+            <p className="text-xs text-white/70">
+              Tidak ada video YouTube yang bisa di-embed untuk &ldquo;{q}&rdquo;.
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              {ytResults.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => addYouTubeResult(item, true)}
+                  className="flex w-full cursor-pointer items-center gap-3 rounded-2xl px-2.5 py-2 text-left transition hover:bg-white/12"
+                >
+                  <img
+                    src={item.cover}
+                    alt={item.title}
+                    loading="lazy"
+                    className="h-10 w-16 shrink-0 rounded-lg border border-white/25 object-cover"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-white">{item.title}</p>
+                    <p className="truncate text-[11px] text-white/70">{item.artist}</p>
+                  </div>
+                  {item.duration > 0 && (
+                    <span className="text-[11px] text-white/65 tabular-nums">
+                      {formatTime(item.duration)}
+                    </span>
+                  )}
+                  <Play size={13} className="shrink-0 fill-white text-white" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+    );
   };
 
   return (
@@ -183,29 +440,52 @@ export const SearchView: React.FC = () => {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void runSoundCloudAction();
+          void handleSubmit();
         }}
-        className="glass-panel flex items-center gap-3 rounded-full px-5 py-3"
+        className="glass-panel flex items-center gap-2.5 rounded-full px-4 py-2.5 sm:px-5"
       >
         <Search size={18} className="shrink-0 text-white/85" />
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search any song or artist (Audius, Library, Server) or paste SoundCloud URL..."
-          className="flex-1 bg-transparent text-sm text-white placeholder-white/55 outline-none"
+          placeholder="Cari lagu/artis, atau tempel link YouTube / SoundCloud..."
+          className="min-w-0 flex-1 bg-transparent text-sm text-white placeholder-white/55 outline-none"
         />
-        {(isScUrl || (hasScApi && q)) && (
-          <WhitePillButton compact type="submit" disabled={scLoading}>
-            {scLoading ? <Loader2 size={12} className="animate-spin" /> : <Cloud size={12} />}
-            {isScUrl ? 'Import' : 'Search SC'}
+        {isAnyUrl ? (
+          <WhitePillButton compact type="submit" disabled={ytLoading || scLoading}>
+            {ytLoading || scLoading ? (
+              <Loader2 size={12} className="animate-spin" />
+            ) : isYtUrl ? (
+              <PlaySquare size={12} />
+            ) : (
+              <Cloud size={12} />
+            )}
+            Import &amp; Play
           </WhitePillButton>
-        )}
+        ) : !q ? (
+          <button
+            type="button"
+            disabled={pasting}
+            onClick={() => void handlePasteAndPlay()}
+            className="glass-card inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
+            title="Tempel link YouTube atau SoundCloud dari clipboard lalu langsung putar"
+          >
+            {pasting ? <Loader2 size={12} className="animate-spin" /> : <ClipboardPaste size={12} />}
+            <span className="hidden sm:inline">Paste &amp; Play</span>
+          </button>
+        ) : hasYtApi && !ytNotConfigured ? (
+          <WhitePillButton compact type="submit" disabled={ytLoading}>
+            {ytLoading ? <Loader2 size={12} className="animate-spin" /> : <PlaySquare size={12} />}
+            Cari YT
+          </WhitePillButton>
+        ) : null}
       </form>
 
       <div className="flex flex-wrap items-center gap-2">
         {CHIPS.map((c) => (
           <GlassPillButton key={c} active={chip === c} onClick={() => setChip(c)}>
+            {c === 'YouTube' && <PlaySquare size={12} />}
             {c === 'SoundCloud' && <Cloud size={12} />}
             {c === 'Audius' && <Radio size={12} />}
             {c === 'Server' && <Server size={12} />}
@@ -215,26 +495,53 @@ export const SearchView: React.FC = () => {
       </div>
 
       {!ql ? (
-        <section>
-          <h2 className="text-glass-shadow mb-3 text-[16px] font-bold text-white">
-            Pencarian Populer
-          </h2>
-          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
-            {QUICK_SEARCH_CARDS.map((artist) => (
-              <SpotlightTiltCard
-                key={artist}
-                tilt={!settings.liteGlass}
-                disabled={settings.liteGlass}
-                onClick={() => setQuery(artist)}
-                className="flex h-28 cursor-pointer flex-col justify-end rounded-[22px] p-4"
+        <div className="space-y-5">
+          {/* Quick 1-click free link import strip */}
+          <div className="glass-panel flex flex-col items-start justify-between gap-3 rounded-[24px] p-4 sm:flex-row sm:items-center">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-white">Punya link remix SoundCloud atau YouTube?</p>
+              <p className="mt-0.5 text-[11px] text-white/75">
+                Salin link lagu dari SoundCloud/YouTube lalu klik <strong>Paste &amp; Play</strong> — 100% gratis tanpa API key.
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setScModalOpen(true)}
+                className="glass-card cursor-pointer rounded-full px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/20"
               >
-                <p className="text-glass-shadow text-base font-bold text-white">{artist}</p>
-              </SpotlightTiltCard>
-            ))}
+                Masukkan Manual
+              </button>
+              <WhitePillButton compact disabled={pasting} onClick={() => void handlePasteAndPlay()}>
+                <ClipboardPaste size={12} /> Paste &amp; Play
+              </WhitePillButton>
+            </div>
           </div>
-        </section>
+
+          <section>
+            <h2 className="text-glass-shadow mb-3 text-[16px] font-bold text-white">
+              Pencarian Populer
+            </h2>
+            <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
+              {QUICK_SEARCH_CARDS.map((artist) => (
+                <SpotlightTiltCard
+                  key={artist}
+                  tilt={!settings.liteGlass}
+                  disabled={settings.liteGlass}
+                  onClick={() => setQuery(artist)}
+                  className="flex h-28 cursor-pointer flex-col justify-end rounded-[22px] p-4"
+                >
+                  <p className="text-glass-shadow text-base font-bold text-white">{artist}</p>
+                </SpotlightTiltCard>
+              ))}
+            </div>
+          </section>
+        </div>
       ) : (
         <div className="space-y-5">
+          {/* Show YouTube first when YouTube chip is explicitly chosen */}
+          {chip === 'YouTube' && renderYouTubeSection()}
+
           {/* Mainstream Hits (iTunes ID / Deezer) */}
           {(chip === 'All' || chip === 'Hits') && (
             <section>
@@ -262,6 +569,9 @@ export const SearchView: React.FC = () => {
               </div>
             </section>
           )}
+
+          {/* Official YouTube in 'All' view */}
+          {chip === 'All' && renderYouTubeSection()}
 
           {/* Live Audius Full-Track Results */}
           {(chip === 'All' || chip === 'Audius') && settings.audius.enabled && (
@@ -370,7 +680,7 @@ export const SearchView: React.FC = () => {
             </section>
           )}
 
-          {/* SoundCloud Official */}
+          {/* SoundCloud (Free Paste Link + optional Artist Pro API) */}
           {(chip === 'All' || chip === 'SoundCloud') && (
             <section>
               <div className="mb-2.5 flex items-center justify-between">
@@ -389,36 +699,27 @@ export const SearchView: React.FC = () => {
                 {scError && <p className="mb-2 text-xs text-red-300">{scError}</p>}
                 {!hasScApi || scNotConfigured ? (
                   <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-                    <p className="text-xs text-white/80">
-                      {scNotConfigured ? (
-                        <>
-                          SoundCloud proxy sudah terhubung, tetapi <code>SOUNDCLOUD_CLIENT_ID</code> &amp;{' '}
-                          <code>SOUNDCLOUD_CLIENT_SECRET</code> belum ditambahkan di Vercel Environment Variables.
-                          Sementara itu, kamu tetap bisa buka SoundCloud lalu paste link lagu langsung di sini.
-                        </>
-                      ) : (
-                        <>
-                          For live SoundCloud keyword search inside the app, configure your official SoundCloud
-                          Developer proxy/token in{' '}
-                          <button
-                            type="button"
-                            onClick={() => setView('settings')}
-                            className="cursor-pointer font-semibold text-white underline"
-                          >
-                            Settings
-                          </button>
-                          . Or open SoundCloud and paste any track link directly here.
-                        </>
-                      )}
+                    <p className="text-xs leading-relaxed text-white/80">
+                      Buka SoundCloud, salin link lagu/remix yang kamu mau, lalu klik <strong>Paste &amp; Play</strong> — 100% gratis tanpa API key.
                     </p>
-                    <WhitePillButton
-                      compact
-                      onClick={() =>
-                        void openExternalUrl(`https://soundcloud.com/search?q=${encodeURIComponent(q)}`)
-                      }
-                    >
-                      <ExternalLink size={12} /> Open SoundCloud
-                    </WhitePillButton>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={pasting}
+                        onClick={() => void handlePasteAndPlay()}
+                        className="glass-card inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/20"
+                      >
+                        <ClipboardPaste size={12} /> Paste &amp; Play
+                      </button>
+                      <WhitePillButton
+                        compact
+                        onClick={() =>
+                          void openExternalUrl(`https://soundcloud.com/search?q=${encodeURIComponent(q)}`)
+                        }
+                      >
+                        <ExternalLink size={12} /> Buka SoundCloud
+                      </WhitePillButton>
+                    </div>
                   </div>
                 ) : scLoading && scResults.length === 0 ? (
                   <p className="flex items-center justify-center gap-2 py-4 text-xs text-white/75">

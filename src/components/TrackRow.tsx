@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Cloud, HardDrive, ListPlus, Pause, Play, Plus, Radio, Server, Trash2 } from 'lucide-react';
+import { Cloud, HardDrive, ListPlus, Pause, Play, PlaySquare, Plus, Radio, Server, Trash2 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import type { Track } from '../types/music';
 import { formatTime } from '../utils/format';
@@ -72,6 +72,11 @@ export const TrackRow: React.FC<TrackRowProps> = ({ track, index, queueIds, onRe
               30s
             </span>
           )}
+          {track.source === 'youtube' && (
+            <span className="inline-flex items-center gap-0.5 rounded-full bg-red-500/25 px-1.5 py-0.2 text-[9.5px] font-semibold text-red-200">
+              <PlaySquare size={9} /> YT
+            </span>
+          )}
           {track.source === 'soundcloud' && (
             <span className="inline-flex items-center gap-0.5 rounded-full bg-orange-500/25 px-1.5 py-0.2 text-[9.5px] font-semibold text-orange-200">
               <Cloud size={9} /> SC
@@ -102,7 +107,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({ track, index, queueIds, onRe
         {track.isPreview && (
           <button
             type="button"
-            title="Cari & putar versi penuh via SoundCloud"
+            title="Cari & putar versi penuh via YouTube / SoundCloud"
             onClick={(e) => {
               e.stopPropagation();
               openSoundCloudForTrack(track);

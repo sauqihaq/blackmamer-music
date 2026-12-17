@@ -33,6 +33,15 @@ export const DEFAULT_SETTINGS: AppSettings = {
     password: '',
     enabled: false,
   },
+  youtube: {
+    enabled: true,
+    proxyUrl:
+      (import.meta.env.VITE_YOUTUBE_PROXY_URL as string | undefined) ||
+      (typeof window !== 'undefined' && /^https?:$/i.test(window.location.protocol) && !window.location.hostname.includes('tauri')
+        ? '/api'
+        : ''),
+    apiKey: '',
+  },
   soundcloud: {
     clientId: (import.meta.env.VITE_SOUNDCLOUD_CLIENT_ID as string | undefined) || '',
     proxyUrl: (import.meta.env.VITE_SOUNDCLOUD_PROXY_URL as string | undefined) || '',

@@ -8,6 +8,7 @@ import {
   Minus,
   Pause,
   Play,
+  PlaySquare,
   Repeat,
   Repeat1,
   Shuffle,
@@ -231,6 +232,9 @@ export const ImmersivePlayer: React.FC = () => {
                 {currentTrack.title}
               </h2>
               <p className="mt-0.5 flex items-center gap-1.5 truncate text-sm text-white/80">
+                {currentTrack.source === 'youtube' && (
+                  <PlaySquare size={13} className="shrink-0 text-red-400" />
+                )}
                 {currentTrack.source === 'soundcloud' && (
                   <Cloud size={13} className="shrink-0 text-orange-300" />
                 )}

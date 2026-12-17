@@ -2,6 +2,7 @@ import { EQ_FREQUENCIES } from '../data/defaultCatalog';
 import type { Track } from '../types/music';
 import { SoundCloudBridge } from './soundcloudWidget';
 import { renderTrackLoop } from './trackSynth';
+import { YouTubeBridge } from './youtubePlayer';
 
 export interface PlaybackTimeSnapshot {
   currentTime: number;
@@ -60,8 +61,9 @@ export class AudioEngine {
   private directAudio: HTMLAudioElement | null = null;
   private usingDirectFallback = false;
 
-  // Official SoundCloud iframe bridge
+  // Official SoundCloud & YouTube iframe bridges
   private scBridge: SoundCloudBridge;
+  private ytBridge: YouTubeBridge;
 
   private currentTrack: Track | null = null;
   private isPlaying = false;
@@ -101,6 +103,38 @@ export class AudioEngine {
       },
       onMetadata: (meta) => {
         if (this.currentTrack?.source === 'soundcloud') {
+          if (meta.duration && meta.duration > 0) {
+            this.duration = meta.duration;
+            this.emitTime();
+          }
+          this.callbacks.onTrackMetaUpdate(this.currentTrack.id, meta);
+          this.updateMediaSessionMetadata({ ...this.currentTrack, ...meta });
+        }
+      },
+      onError: (msg) => this.callbacks.onError(msg),
+    });
+
+    this.ytBridge = new YouTubeBridge({
+      onProgress: (sec) => {
+        if (this.currentTrack?.source === 'youtube') {
+          this.currentTime = sec;
+          this.emitTime();
+        }
+      },
+      onStateChange: (playing) => {
+        if (this.currentTrack?.source === 'youtube') {
+          this.isPlaying = playing;
+          this.callbacks.onPlayStateChange(playing);
+          this.updateMediaSessionState();
+        }
+      },
+      onFinish: () => {
+        if (this.currentTrack?.source === 'youtube') {
+          this.callbacks.onEnded();
+        }
+      },
+      onMetadata: (meta) => {
+        if (this.currentTrack?.source === 'youtube') {
           if (meta.duration && meta.duration > 0) {
             this.duration = meta.duration;
             this.emitTime();
@@ -338,12 +372,20 @@ export class AudioEngine {
     return { currentTime: this.currentTime, duration: this.duration };
   }
 
+  setYouTubeContainer(el: HTMLElement | null): void {
+    this.ytBridge.setContainer(el);
+  }
+
   getAnalyser(): AnalyserNode | null {
-    return this.currentTrack?.source === 'soundcloud' || this.usingDirectFallback ? null : this.analyser;
+    return this.currentTrack?.source === 'soundcloud' ||
+      this.currentTrack?.source === 'youtube' ||
+      this.usingDirectFallback
+      ? null
+      : this.analyser;
   }
 
   isSoundCloudActive(): boolean {
-    return this.currentTrack?.source === 'soundcloud';
+    return this.currentTrack?.source === 'soundcloud' || this.currentTrack?.source === 'youtube';
   }
 
   async loadTrack(track: Track, autoplay = true, startAt = 0, useCrossfade = true): Promise<void> {
@@ -359,6 +401,23 @@ export class AudioEngine {
 
     if (prevSource === 'soundcloud' && track.source !== 'soundcloud') {
       this.scBridge.stop();
+    }
+    if (prevSource === 'youtube' && track.source !== 'youtube') {
+      this.ytBridge.stop();
+    }
+
+    if (track.source === 'youtube') {
+      this.fadeOutActiveSynth(0.2);
+      this.fadeOutHtmlAudio(0.2);
+      this.stopTicking();
+      this.ytBridge.setVolume(this.muted ? 0 : this.volume);
+      if (track.youtubeId) {
+        this.isPlaying = autoplay;
+        this.callbacks.onPlayStateChange(autoplay);
+        await this.ytBridge.playVideo(track.youtubeId, autoplay, startAt);
+      }
+      this.updateMediaSessionState();
+      return;
     }
 
     if (track.source === 'soundcloud') {
@@ -465,6 +524,14 @@ export class AudioEngine {
     if (!this.currentTrack) return;
     if (this.isPlaying) return;
 
+    if (this.currentTrack.source === 'youtube') {
+      this.ytBridge.play();
+      this.isPlaying = true;
+      this.callbacks.onPlayStateChange(true);
+      this.updateMediaSessionState();
+      return;
+    }
+
     if (this.currentTrack.source === 'soundcloud') {
       this.scBridge.play();
       this.isPlaying = true;
@@ -492,7 +559,9 @@ export class AudioEngine {
 
   pause(): void {
     if (!this.isPlaying) return;
-    if (this.currentTrack?.source === 'soundcloud') {
+    if (this.currentTrack?.source === 'youtube') {
+      this.ytBridge.pause();
+    } else if (this.currentTrack?.source === 'soundcloud') {
       this.scBridge.pause();
     } else if (isHtmlSource(this.currentTrack?.source)) {
       this.htmlAudio?.pause();
@@ -518,7 +587,9 @@ export class AudioEngine {
     this.synthOffset = target;
     this.emitTime();
 
-    if (this.currentTrack.source === 'soundcloud') {
+    if (this.currentTrack.source === 'youtube') {
+      this.ytBridge.seek(target);
+    } else if (this.currentTrack.source === 'soundcloud') {
       this.scBridge.seek(target);
     } else if (isHtmlSource(this.currentTrack.source)) {
       const el = this.usingDirectFallback ? this.directAudio : this.htmlAudio;
@@ -542,6 +613,7 @@ export class AudioEngine {
       this.directAudio.volume = effective;
     }
     this.scBridge.setVolume(effective);
+    this.ytBridge.setVolume(effective);
   }
 
   setEqualizer(enabled: boolean, gains: [number, number, number, number, number]): void {
@@ -609,6 +681,7 @@ export class AudioEngine {
     this.htmlAudio?.pause();
     this.directAudio?.pause();
     this.scBridge.dispose();
+    this.ytBridge.dispose();
     void this.ctx?.close();
     this.ctx = null;
   }

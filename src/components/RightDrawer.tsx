@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { ArrowDown, ArrowUp, Cloud, Maximize2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Cloud, Maximize2, PlaySquare, X } from 'lucide-react';
 import { usePlaybackTime, usePlayer } from '../context/PlayerContext';
 import { formatTime, getActiveLyricIndex } from '../utils/format';
 import { GlassCircleButton } from './GlassButton';
@@ -135,6 +135,9 @@ export const RightDrawer: React.FC = () => {
               {currentTrack.title}
             </h3>
             <p className="mt-0.5 flex items-center justify-center gap-1.5 truncate text-xs text-white/75">
+              {currentTrack.source === 'youtube' && (
+                <PlaySquare size={12} className="shrink-0 text-red-400" />
+              )}
               {currentTrack.source === 'soundcloud' && (
                 <Cloud size={12} className="shrink-0 text-orange-300" />
               )}
@@ -146,7 +149,7 @@ export const RightDrawer: React.FC = () => {
                 onClick={() => openSoundCloudForTrack(currentTrack)}
                 className="mt-2 inline-flex cursor-pointer items-center gap-1 rounded-full border border-orange-300/35 bg-orange-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-orange-200 hover:bg-orange-500/30"
               >
-                <Cloud size={10} /> Preview 30s • Full via SC
+                <Cloud size={10} /> Preview 30s • Cari Full
               </button>
             )}
           </div>

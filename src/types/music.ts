@@ -1,4 +1,12 @@
-export type TrackSource = 'chart' | 'audius' | 'soundcloud' | 'subsonic' | 'local' | 'stream' | 'synth';
+export type TrackSource =
+  | 'chart'
+  | 'audius'
+  | 'youtube'
+  | 'soundcloud'
+  | 'subsonic'
+  | 'local'
+  | 'stream'
+  | 'synth';
 
 export interface LyricLine {
   time: number; // seconds
@@ -31,6 +39,8 @@ export interface Track {
   audioUrl?: string;
   /** Public SoundCloud track/set URL (for 'soundcloud') */
   soundcloudUrl?: string;
+  /** Official 11-character YouTube video ID (for 'youtube') */
+  youtubeId?: string;
   /** Optional external permalink for attribution (e.g. Audius track page) */
   permalink?: string;
   /** Optional synth recipe (for offline fallback demo tracks) */
@@ -81,6 +91,22 @@ export interface AudiusConfig {
   apiKey: string;
 }
 
+export interface YouTubeConfig {
+  enabled: boolean;
+  proxyUrl: string;
+  apiKey: string;
+}
+
+export interface YouTubeSearchResult {
+  id: string;
+  videoId: string;
+  title: string;
+  artist: string;
+  duration: number;
+  cover: string;
+  permalinkUrl: string;
+}
+
 export interface SoundCloudSearchResult {
   id: string;
   title: string;
@@ -128,6 +154,7 @@ export interface AppSettings {
   bgDim: number;
   audius: AudiusConfig;
   subsonic: SubsonicConfig;
+  youtube: YouTubeConfig;
   soundcloud: SoundCloudConfig;
 }
 

@@ -1,11 +1,11 @@
 import React, { useRef, useState } from 'react';
-import { Cloud, FileAudio, FolderOpen, Heart, ListMusic, Play, Plus, Server } from 'lucide-react';
+import { FileAudio, FolderOpen, Heart, Link2, ListMusic, Play, PlaySquare, Plus, Server } from 'lucide-react';
 import { GlassPillButton, SpotlightTiltCard, WhitePillButton } from '../components/GlassButton';
 import { TrackRow } from '../components/TrackRow';
 import { usePlayer } from '../context/PlayerContext';
 import { isTauri } from '../services/platform';
 
-type LibTab = 'all' | 'playlists' | 'liked' | 'local' | 'soundcloud' | 'subsonic';
+type LibTab = 'all' | 'playlists' | 'liked' | 'local' | 'youtube' | 'soundcloud' | 'subsonic';
 
 export const LibraryView: React.FC<{ initialTab?: LibTab }> = ({ initialTab = 'all' }) => {
   const {
@@ -29,12 +29,15 @@ export const LibraryView: React.FC<{ initialTab?: LibTab }> = ({ initialTab = 'a
     .map((id) => tracks.find((t) => t.id === id))
     .filter((t): t is NonNullable<typeof t> => Boolean(t));
   const localTracks = tracks.filter((t) => t.source === 'local');
+  const ytTracks = tracks.filter((t) => t.source === 'youtube');
   const scTracks = tracks.filter((t) => t.source === 'soundcloud');
   const serverTracks = tracks.filter((t) => t.source === 'subsonic');
 
   const displayTracks =
     tab === 'liked'
       ? likedTracks
+      : tab === 'youtube'
+      ? ytTracks
       : tab === 'soundcloud'
       ? scTracks
       : tab === 'local'
@@ -96,7 +99,7 @@ export const LibraryView: React.FC<{ initialTab?: LibTab }> = ({ initialTab = 'a
             onClick={() => setScModalOpen(true)}
             className="glass-card inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-white"
           >
-            <Cloud size={14} className="text-orange-300" /> Add SoundCloud
+            <Link2 size={14} className="text-white" /> Paste Link
           </button>
           <WhitePillButton compact onClick={() => setCreatePlOpen(true)}>
             <Plus size={14} /> New Playlist
@@ -111,6 +114,7 @@ export const LibraryView: React.FC<{ initialTab?: LibTab }> = ({ initialTab = 'a
             ['playlists', 'Playlists'],
             ['liked', `Liked (${likedTracks.length})`],
             ['local', `Local (${localTracks.length})`],
+            ['youtube', `YouTube (${ytTracks.length})`],
             ['soundcloud', `SoundCloud (${scTracks.length})`],
             ['subsonic', `Server (${serverTracks.length})`],
           ] as Array<[LibTab, string]>
@@ -118,6 +122,7 @@ export const LibraryView: React.FC<{ initialTab?: LibTab }> = ({ initialTab = 'a
           <GlassPillButton key={id} active={tab === id} onClick={() => setTab(id)}>
             {id === 'liked' && <Heart size={11} />}
             {id === 'playlists' && <ListMusic size={11} />}
+            {id === 'youtube' && <PlaySquare size={11} className="text-red-400" />}
             {id === 'subsonic' && <Server size={11} />}
             {label}
           </GlassPillButton>
@@ -167,8 +172,10 @@ export const LibraryView: React.FC<{ initialTab?: LibTab }> = ({ initialTab = 'a
           <div className="glass-panel rounded-[24px] p-2">
             {displayTracks.length === 0 ? (
               <div className="py-10 text-center text-xs text-white/70">
-                {tab === 'soundcloud'
-                  ? 'No SoundCloud tracks yet. Click "Add SoundCloud" to paste any track or playlist link.'
+                {tab === 'youtube'
+                  ? 'Belum ada lagu YouTube. Klik "Paste Link" atau cari di tab Search untuk menambahkan video/lagu YouTube.'
+                  : tab === 'soundcloud'
+                  ? 'Belum ada lagu SoundCloud. Klik "Paste Link" untuk menempel link lagu atau playlist SoundCloud (100% gratis).'
                   : tab === 'local'
                   ? 'No local files imported yet. Click "Import Folder" to index your MP3/FLAC/WAV music with ID3 tags & cover art.'
                   : tab === 'subsonic'

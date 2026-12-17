@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import { AudioEngine, type PlaybackTimeSnapshot } from '../audio/AudioEngine';
 import { resolveSoundCloudUrl } from '../audio/soundcloudWidget';
+import { resolveYouTubeUrl } from '../audio/youtubePlayer';
 import { DEFAULT_PLAYLISTS, DEFAULT_TRACKS, EQ_PRESETS } from '../data/defaultCatalog';
 import { fetchAudiusTrending } from '../providers/audius';
 import { fetchAllHomeCharts, type HomeChartsBundle } from '../providers/charts';
@@ -28,6 +29,7 @@ import type {
   RightTab,
   SoundCloudSearchResult,
   Track,
+  YouTubeSearchResult,
 } from '../types/music';
 import { uid } from '../utils/format';
 
@@ -64,6 +66,7 @@ interface PlayerContextValue {
 
   // Library & catalog
   tracks: Track[];
+  remoteTracks: Track[];
   charts: HomeChartsBundle;
   loadingCharts: boolean;
   refreshCharts: (force?: boolean) => Promise<void>;
@@ -82,6 +85,9 @@ interface PlayerContextValue {
   scanMusicFolder: (customDir?: string) => Promise<number>;
   addSoundCloudUrl: (url: string, playNow?: boolean) => Promise<Track>;
   addSoundCloudResult: (item: SoundCloudSearchResult, playNow?: boolean) => Track;
+  addYouTubeUrl: (url: string, playNow?: boolean) => Promise<Track>;
+  addYouTubeResult: (item: YouTubeSearchResult, playNow?: boolean) => Track;
+  attachYouTubeContainer: (el: HTMLElement | null) => void;
   refreshRemoteCatalog: () => Promise<number>;
   refreshAudius: () => Promise<number>;
   refreshSubsonic: () => Promise<number>;
@@ -176,9 +182,19 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...DEFAULT_SETTINGS.subsonic,
       ...persisted.settings?.subsonic,
     },
+    youtube: {
+      ...DEFAULT_SETTINGS.youtube,
+      ...persisted.settings?.youtube,
+    },
     soundcloud: {
       ...DEFAULT_SETTINGS.soundcloud,
       ...persisted.settings?.soundcloud,
+      // One-time cleanup if an earlier visit saved the default unconfigured Vercel SoundCloud proxy
+      proxyUrl:
+        !persisted.settings?.youtube &&
+        persisted.settings?.soundcloud?.proxyUrl === 'https://blackmamer-music.vercel.app/api'
+          ? ''
+          : persisted.settings?.soundcloud?.proxyUrl ?? DEFAULT_SETTINGS.soundcloud.proxyUrl,
     },
   });
 
@@ -438,13 +454,13 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           : trackOrId;
       if (!target) return;
 
-      // Smart full-track upgrade: if user already saved a full Local/SoundCloud/Subsonic copy, play it!
+      // Smart full-track upgrade: if user already saved a full Local/SoundCloud/YouTube/Subsonic copy, play it!
       if (target.source === 'chart') {
         const norm = (s: string) => s.toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9]/g, '');
         const want = norm(target.title);
         const fullMatch = stateRef.current.tracks.find(
           (t) =>
-            (t.source === 'local' || t.source === 'soundcloud' || t.source === 'subsonic') &&
+            (t.source === 'local' || t.source === 'youtube' || t.source === 'soundcloud' || t.source === 'subsonic') &&
             norm(t.title).includes(want) &&
             want.length >= 3
         );
@@ -789,6 +805,59 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [playTrack]
   );
 
+  const addYouTubeUrl = useCallback(
+    async (url: string, playNow = true): Promise<Track> => {
+      const track = await resolveYouTubeUrl(url, settings.youtube.proxyUrl);
+      const existing = stateRef.current.tracks.find(
+        (t) => t.source === 'youtube' && t.youtubeId === track.youtubeId
+      );
+      if (existing) {
+        if (playNow) playTrack(existing);
+        return existing;
+      }
+      setCustomTracks((prev) => [track, ...prev]);
+      setQueue((prev) => [track.id, ...prev.filter((id) => id !== track.id)]);
+      showToast(`Added "${track.title}" from YouTube`);
+      if (playNow) playTrack(track);
+      return track;
+    },
+    [playTrack, settings.youtube.proxyUrl, showToast]
+  );
+
+  const addYouTubeResult = useCallback(
+    (item: YouTubeSearchResult, playNow = true): Track => {
+      const existing = stateRef.current.tracks.find(
+        (t) => t.id === item.id || (t.source === 'youtube' && t.youtubeId === item.videoId)
+      );
+      if (existing) {
+        if (playNow) playTrack(existing);
+        return existing;
+      }
+      const track: Track = {
+        id: item.id,
+        title: item.title,
+        artist: item.artist,
+        album: 'YouTube',
+        genre: 'YouTube',
+        duration: item.duration,
+        cover: item.cover,
+        source: 'youtube',
+        youtubeId: item.videoId,
+        permalink: item.permalinkUrl,
+        addedAt: Date.now(),
+      };
+      setCustomTracks((prev) => [track, ...prev]);
+      setQueue((prev) => [track.id, ...prev.filter((id) => id !== track.id)]);
+      if (playNow) playTrack(track);
+      return track;
+    },
+    [playTrack]
+  );
+
+  const attachYouTubeContainer = useCallback((el: HTMLElement | null) => {
+    engineRef.current?.setYouTubeContainer(el);
+  }, []);
+
   const addToQueue = useCallback(
     (trackId: string) => {
       setQueue((prev) => (prev.includes(trackId) ? prev : [...prev, trackId]));
@@ -855,6 +924,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...patch,
       audius: patch.audius ? { ...prev.audius, ...patch.audius } : prev.audius,
       subsonic: patch.subsonic ? { ...prev.subsonic, ...patch.subsonic } : prev.subsonic,
+      youtube: patch.youtube ? { ...prev.youtube, ...patch.youtube } : prev.youtube,
       soundcloud: patch.soundcloud ? { ...prev.soundcloud, ...patch.soundcloud } : prev.soundcloud,
     }));
   }, []);
@@ -895,6 +965,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       createPlOpen,
       setCreatePlOpen,
       tracks,
+      remoteTracks,
       charts,
       loadingCharts,
       refreshCharts,
@@ -913,6 +984,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       scanMusicFolder,
       addSoundCloudUrl,
       addSoundCloudResult,
+      addYouTubeUrl,
+      addYouTubeResult,
+      attachYouTubeContainer,
       refreshRemoteCatalog,
       refreshAudius,
       refreshSubsonic,
@@ -967,6 +1041,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       openSoundCloudForTrack,
       createPlOpen,
       tracks,
+      remoteTracks,
       charts,
       loadingCharts,
       refreshCharts,
@@ -985,6 +1060,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       scanMusicFolder,
       addSoundCloudUrl,
       addSoundCloudResult,
+      addYouTubeUrl,
+      addYouTubeResult,
+      attachYouTubeContainer,
       refreshRemoteCatalog,
       refreshAudius,
       refreshSubsonic,

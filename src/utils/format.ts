@@ -23,6 +23,38 @@ export function isValidSoundCloudUrl(raw: string): boolean {
   }
 }
 
+export function extractYouTubeVideoId(raw: string): string | null {
+  const text = raw.trim();
+  if (!text) return null;
+  try {
+    const u = new URL(text);
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    let candidate: string | null = null;
+    if (host === 'youtu.be') {
+      candidate = u.pathname.split('/').filter(Boolean)[0] ?? null;
+    } else if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') {
+      if (u.pathname === '/watch') {
+        candidate = u.searchParams.get('v');
+      } else {
+        const parts = u.pathname.split('/').filter(Boolean);
+        if (parts.length >= 2 && (parts[0] === 'embed' || parts[0] === 'shorts' || parts[0] === 'live')) {
+          candidate = parts[1];
+        }
+      }
+    }
+    if (candidate && /^[a-zA-Z0-9_-]{11}$/.test(candidate)) {
+      return candidate;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function isValidYouTubeUrl(raw: string): boolean {
+  return extractYouTubeVideoId(raw) !== null;
+}
+
 export function getActiveLyricIndex(lyrics: LyricLine[] | undefined, currentTime: number): number {
   if (!lyrics || lyrics.length === 0) return -1;
   let active = 0;
