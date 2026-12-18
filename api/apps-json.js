@@ -114,14 +114,14 @@ export default async function handler(req, res) {
 
   const versions = [];
   if (size !== null && size > 0) {
-    const version = manifest?.version || '1.0.1';
+    const version = manifest?.version || '1.0.2';
     const downloadURL = isSafeHttpsUrl(overrideIpa)
       ? overrideIpa.trim()
       : `${SITE_ORIGIN}/downloads/${IPA_FILE}?v=${encodeURIComponent(version)}`;
     versions.push({
       version,
       buildVersion: version,
-      date: manifest?.pubDate || '2026-12-17T00:00:00Z',
+      date: manifest?.pubDate || '2026-12-18T13:07:00Z',
       localizedDescription:
         manifest?.notes || `Rilis v${version} Blackmamer Music. Perbaikan tampilan, stabilitas, dan dukungan tautan blackmamer://.`,
       downloadURL,

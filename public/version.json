@@ -1,7 +1,7 @@
 {
-  "version": "1.0.1",
-  "pubDate": "2026-12-17T12:25:00Z",
-  "notes": "Perbaikan tampilan layar HP (judul hero tidak terpotong), banner update dengan safe-area, dan dukungan update Android menimpa langsung tanpa hapus data.",
+  "version": "1.0.2",
+  "pubDate": "2026-12-18T13:07:00Z",
+  "notes": "Pemutaran latar belakang dan kontrol layar kunci untuk audio yang didukung. Tombol Lanjut di YouTube membawa posisi lagu. Perbaikan pergantian lagu saat chart diperbarui.",
   "catalogUrl": "/catalog.json",
   "downloads": {
     "windows": "https://blackmamer-music.vercel.app/download",

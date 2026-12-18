@@ -1,7 +1,7 @@
 {
   "name": "blackmamer-music",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Blackmamer Music — Lightweight cross-platform liquid-glass music streaming app (Web/PWA, Windows .exe, Android .apk, iOS .ipa) with SoundCloud support & auto-updates.",
   "type": "module",
   "scripts": {
