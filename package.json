@@ -13,7 +13,7 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "tauri:android:init": "tauri android init",
-    "tauri:android:build": "tauri android build --apk",
+    "tauri:android:build": "node scripts/prepare-android.mjs && tauri android build --apk",
     "tauri:ios:init": "tauri ios init",
     "tauri:ios:build": "tauri ios build",
     "icons:regen": "tauri icon src-tauri/icons/app-icon-source.png"

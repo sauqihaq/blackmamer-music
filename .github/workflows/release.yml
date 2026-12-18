@@ -126,6 +126,7 @@ jobs:
       - run: npm ci
       - run: npx tauri android init --ci
       - run: npx tauri icon src-tauri/icons/app-icon-source.png
+      - run: node scripts/prepare-android.mjs
       - run: npx tauri android build --apk --target aarch64
         env:
           VITE_YOUTUBE_PROXY_URL: ${{ vars.VITE_YOUTUBE_PROXY_URL || env.PUBLIC_API_URL }}

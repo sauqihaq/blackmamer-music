@@ -239,6 +239,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     },
   });
 
+  // If charts arrive after playback starts, keep the current song and queue.
+  const playbackChosen = useRef(Boolean(settings.showDemoTracks && persisted.lastTrackId?.startsWith('bm-')));
+  const [keepDemoQueue, setKeepDemoQueue] = useState(false);
   const tracks = useMemo(() => {
     const map = new Map<string, Track>();
     const chartList = [
@@ -261,13 +264,13 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     for (const t of chartList) if (!map.has(t.id)) map.set(t.id, t);
     for (const t of sessionTracks) if (!map.has(t.id)) map.set(t.id, t);
     for (const t of audiusTracks) if (!map.has(t.id)) map.set(t.id, t);
-    if (settings.showDemoTracks || !hasReal) {
+    if (settings.showDemoTracks || keepDemoQueue || !hasReal) {
       for (const t of DEFAULT_TRACKS) {
         if (!map.has(t.id)) map.set(t.id, t);
       }
     }
     return Array.from(map.values());
-  }, [charts, customTracks, remoteTracks, subsonicTracks, audiusTracks, sessionTracks, settings.showDemoTracks]);
+  }, [charts, customTracks, remoteTracks, subsonicTracks, audiusTracks, sessionTracks, settings.showDemoTracks, keepDemoQueue]);
 
   const [currentTrackId, setCurrentTrackId] = useState<string | null>(
     persisted.lastTrackId ?? DEFAULT_TRACKS[0].id
@@ -401,7 +404,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const bundle = await fetchAllHomeCharts(force);
       setCharts(bundle);
       const hero = bundle.viralId[0] ?? bundle.viralIntl[0];
-      if (hero && !hasIncomingShareRef.current) {
+      if (hero && !hasIncomingShareRef.current && !playbackChosen.current) {
         const shouldPromote = (id: string | null) => !id || id.startsWith('bm-') || id.startsWith('aud-');
         setCurrentTrackId((prev) => (shouldPromote(prev) ? hero.id : prev));
         setQueue((prev) =>
@@ -627,6 +630,8 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       setCurrentTrackId(target.id);
       setRecentIds((prev) => [target.id, ...prev.filter((id) => id !== target.id)].slice(0, 12));
+      playbackChosen.current = true;
+      setKeepDemoQueue(target.source === 'synth');
       const baseQueue = queueIds && queueIds.length > 0 ? queueIds : null;
       if (baseQueue) {
         const mapped = replaceId
@@ -753,6 +758,8 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return;
     }
     const { currentTrack: cur, settings: cfg } = stateRef.current;
+    playbackChosen.current = true;
+    setKeepDemoQueue(cur?.source === 'synth');
     if (
       cur &&
       cur.source === 'chart' &&
