@@ -52,6 +52,14 @@ fn scan_music_folder(app: tauri::AppHandle, folder: Option<String>) -> Vec<Scann
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "ios")]
+    unsafe {
+        extern "C" {
+            fn bm_configure_playback();
+        }
+        // Linked only for iOS. The playback category does not activate audio on launch.
+        bm_configure_playback();
+    }
     let builder = tauri::Builder::default();
 
     // Forward deep-link launches into the existing desktop window (including when hidden in tray)

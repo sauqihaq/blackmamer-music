@@ -1,3 +1,4 @@
+import { AndroidPlayback, isMobilePlayback, mobileSong } from './mobilePlayback';
 import { EQ_FREQUENCIES } from '../data/defaultCatalog';
 import type { Track } from '../types/music';
 import { SoundCloudBridge } from './soundcloudWidget';
@@ -83,6 +84,8 @@ function attachHiddenAudioElement(audio: HTMLAudioElement): void {
 }
 
 export class AudioEngine {
+  private readonly android: AndroidPlayback;
+  private songUrl?: string;
   private readonly directHtmlOnly = preferDirectHtmlAudio();
   private onVisibilityChange: (() => void) | null = null;
   private switchingHtml = false;
@@ -128,7 +131,14 @@ export class AudioEngine {
   private loadSeq = 0;
 
   constructor(callbacks: EngineCallbacks) {
-    this.callbacks = callbacks;
+    this.android = new AndroidPlayback((action, position) => this.mediaAction(action, position));
+    this.callbacks = {
+      ...callbacks,
+      onPlayStateChange: playing => {
+        callbacks.onPlayStateChange(playing);
+        this.updateMediaSessionState();
+      },
+    };
     this.scBridge = new SoundCloudBridge({
       onProgress: (sec) => {
         if (this.currentTrack?.source === 'soundcloud') {
@@ -140,12 +150,11 @@ export class AudioEngine {
         if (this.currentTrack?.source === 'soundcloud') {
           this.isPlaying = playing;
           this.callbacks.onPlayStateChange(playing);
-          this.updateMediaSessionState();
         }
       },
       onFinish: () => {
         if (this.currentTrack?.source === 'soundcloud') {
-          this.callbacks.onEnded();
+          this.finishTrack();
         }
       },
       onMetadata: (meta) => {
@@ -156,6 +165,7 @@ export class AudioEngine {
           }
           this.callbacks.onTrackMetaUpdate(this.currentTrack.id, meta);
           this.updateMediaSessionMetadata({ ...this.currentTrack, ...meta });
+          this.updateMediaSessionState();
         }
       },
       onError: (msg) => this.callbacks.onError(msg),
@@ -172,12 +182,11 @@ export class AudioEngine {
         if (this.currentTrack?.source === 'youtube') {
           this.isPlaying = playing;
           this.callbacks.onPlayStateChange(playing);
-          this.updateMediaSessionState();
         }
       },
       onFinish: () => {
         if (this.currentTrack?.source === 'youtube') {
-          this.callbacks.onEnded();
+          this.finishTrack();
         }
       },
       onMetadata: (meta) => {
@@ -188,6 +197,7 @@ export class AudioEngine {
           }
           this.callbacks.onTrackMetaUpdate(this.currentTrack.id, meta);
           this.updateMediaSessionMetadata({ ...this.currentTrack, ...meta });
+          this.updateMediaSessionState();
         }
       },
       onError: (msg) => this.callbacks.onError(msg),
@@ -197,12 +207,22 @@ export class AudioEngine {
     this.setupMediaSessionHandlers();
     if (typeof document !== 'undefined') {
       this.onVisibilityChange = () => {
-        if (document.visibilityState === 'visible' && this.isPlaying && this.ctx?.state === 'suspended') {
+        if (!this.isPlaying) return;
+        this.updateMediaSessionState();
+        if (document.visibilityState === 'visible' && this.ctx && ['suspended','interrupted'].includes(this.ctx.state)) {
           void this.ctx.resume().catch(() => {});
         }
       };
       document.addEventListener('visibilitychange', this.onVisibilityChange);
     }
+  }
+
+  private finishTrack() {
+    this.htmlPlaybackRequested = false;
+    this.isPlaying = false;
+    this.stopTicking();
+    this.callbacks.onPlayStateChange(false);
+    this.callbacks.onEnded();
   }
 
   private ensureContext(): AudioContext {
@@ -253,16 +273,21 @@ export class AudioEngine {
       isHtmlSource(this.currentTrack?.source) && (isDirect ? this.usingDirectFallback : !this.usingDirectFallback);
 
     audio.addEventListener('pause', () => {
-      if (this.switchingHtml || !isActiveElement() || !this.htmlPlaybackRequested || !this.isPlaying || audio.ended) return;
+      if (this.switchingHtml || !audio.paused || !isActiveElement() || !this.htmlPlaybackRequested || !this.isPlaying || audio.ended) return;
       this.htmlPlaybackRequested = false;
       this.isPlaying = false;
       this.stopTicking();
       this.callbacks.onPlayStateChange(false);
-      this.updateMediaSessionState();
     });
 
+    audio.addEventListener('seeked', () => {
+      if (!isActiveElement()) return;
+      this.currentTime = audio.currentTime;
+      this.emitTime();
+      this.updateMediaSessionState();
+    });
     audio.addEventListener('play', () => {
-      if (!isActiveElement() || this.isPlaying) return;
+      if (audio.paused || !isActiveElement() || this.isPlaying) return;
       enablePlaybackAudioSession();
       this.htmlPlaybackRequested = true;
       this.isPlaying = true;
@@ -292,7 +317,7 @@ export class AudioEngine {
     });
     audio.addEventListener('ended', () => {
       if (isHtmlSource(this.currentTrack?.source) && !this.usingDirectFallback) {
-        this.callbacks.onEnded();
+        this.finishTrack();
       }
     });
     audio.addEventListener('error', () => {
@@ -330,7 +355,7 @@ export class AudioEngine {
         }
       });
       da.addEventListener('ended', () => {
-        if (this.usingDirectFallback) this.callbacks.onEnded();
+        if (this.usingDirectFallback) this.finishTrack();
       });
       da.addEventListener('error', () => {
         if (this.usingDirectFallback && this.htmlPlaybackRequested) {
@@ -346,7 +371,7 @@ export class AudioEngine {
     if (startAt > 0) this.directAudio.currentTime = startAt;
     try {
       await this.directAudio.play();
-      if (seq !== this.loadSeq) return;
+      if (seq !== this.loadSeq || !this.htmlPlaybackRequested || this.directAudio.paused) return;
       this.isPlaying = true;
       this.callbacks.onPlayStateChange(true);
       this.startTicking();
@@ -428,7 +453,7 @@ export class AudioEngine {
         if (this.currentTime >= this.duration && this.duration > 0) {
           this.currentTime = this.duration;
           this.emitTime();
-          this.callbacks.onEnded();
+          this.finishTrack();
           return;
         }
         this.emitTime();
@@ -485,6 +510,12 @@ export class AudioEngine {
     const prevSource = this.currentTrack?.source;
     const fade = useCrossfade && this.isPlaying ? Math.min(this.crossfade, 6) : 0.04;
 
+    if (track.source === 'youtube' && isMobilePlayback() && document.hidden) autoplay = false;
+    if (track.source === 'youtube') this.android.stop();
+    if (this.songUrl && track.audioUrl !== this.songUrl) {
+      URL.revokeObjectURL(this.songUrl);
+      this.songUrl = undefined;
+    }
     if (autoplay) enablePlaybackAudioSession();
     this.usingDirectFallback = false;
     this.htmlPlaybackRequested = autoplay && isHtmlSource(track.source);
@@ -532,6 +563,27 @@ export class AudioEngine {
 
     this.directAudio?.pause();
 
+    if (track.source === 'synth' && track.synth && isMobilePlayback()) {
+      this.htmlAudio?.pause();
+      this.isPlaying = false;
+      this.stopTicking();
+      this.callbacks.onPlayStateChange(false);
+      if (!autoplay) return;
+      this.htmlPlaybackRequested = true;
+      try {
+        const loop = await renderTrackLoop(track.id, track.synth);
+        if (seq !== this.loadSeq || !this.htmlPlaybackRequested) return;
+        this.songUrl = URL.createObjectURL(mobileSong(loop, this.duration));
+        // The UI keeps the original track. Internally the standard media deck
+        // owns seek, pause, queue advancement, and system media controls.
+        track = { ...track, source: 'stream', audioUrl: this.songUrl };
+        this.currentTrack = track;
+      } catch {
+        if (seq === this.loadSeq) this.callbacks.onError('Lagu bawaan tidak bisa dimuat.');
+        return;
+      }
+    }
+
     if (isHtmlSource(track.source)) {
       this.fadeOutActiveSynth(fade);
       if (!track.audioUrl) return;
@@ -559,7 +611,7 @@ export class AudioEngine {
       if (autoplay) {
         try {
           await audio.play();
-          if (seq !== this.loadSeq) return;
+          if (seq !== this.loadSeq || !this.htmlPlaybackRequested || audio.paused || this.usingDirectFallback) return;
           this.isPlaying = true;
           this.callbacks.onPlayStateChange(true);
           this.startTicking();
@@ -627,6 +679,7 @@ export class AudioEngine {
   async play(): Promise<void> {
     if (!this.currentTrack) return;
     if (this.isPlaying) return;
+    if (this.currentTrack.source === 'youtube' && isMobilePlayback() && document.hidden) return;
     enablePlaybackAudioSession();
     if (this.ctx?.state === 'suspended') void this.ctx.resume().catch(() => {});
 
@@ -634,7 +687,6 @@ export class AudioEngine {
       this.ytBridge.play();
       this.isPlaying = true;
       this.callbacks.onPlayStateChange(true);
-      this.updateMediaSessionState();
       return;
     }
 
@@ -642,7 +694,6 @@ export class AudioEngine {
       this.scBridge.play();
       this.isPlaying = true;
       this.callbacks.onPlayStateChange(true);
-      this.updateMediaSessionState();
       return;
     }
 
@@ -673,7 +724,11 @@ export class AudioEngine {
 
   pause(): void {
     this.htmlPlaybackRequested = false;
-    if (!this.isPlaying) return;
+    if (!this.isPlaying) {
+      this.htmlAudio?.pause();
+      this.directAudio?.pause();
+      return;
+    }
     if (this.currentTrack?.source === 'youtube') {
       this.ytBridge.pause();
     } else if (this.currentTrack?.source === 'soundcloud') {
@@ -748,24 +803,34 @@ export class AudioEngine {
     this.crossfade = Math.max(0, Math.min(12, seconds));
   }
 
-  private setupMediaSessionHandlers(): void {
-    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-    try {
-      navigator.mediaSession.setActionHandler('play', () => void this.play());
-      navigator.mediaSession.setActionHandler('pause', () => this.pause());
-      navigator.mediaSession.setActionHandler('previoustrack', () => this.callbacks.onPrev());
-      navigator.mediaSession.setActionHandler('nexttrack', () => this.callbacks.onNext());
-      navigator.mediaSession.setActionHandler('seekto', (details) => {
-        if (typeof details.seekTime === 'number') {
-          void this.seek(details.seekTime);
-        }
-      });
-    } catch {
-      // Some WebViews don't support every handler
+  private mediaAction(action: string, seconds?: number) {
+    switch (action) {
+      case 'play': void this.play(); break;
+      case 'pause': this.pause(); break;
+      case 'stop': this.pause(); this.android.stop(); break;
+      case 'previoustrack': this.callbacks.onPrev(); break;
+      case 'nexttrack': this.callbacks.onNext(); break;
+      case 'seekto': if (seconds !== undefined) void this.seek(seconds); break;
+      case 'seekbackward': void this.seek(this.currentTime - (seconds || 10)); break;
+      case 'seekforward': void this.seek(this.currentTime + (seconds || 10)); break;
+    }
+  }
+
+  private setupMediaSessionHandlers(clear = false): void {
+    if (!navigator.mediaSession) return;
+    const actions: MediaSessionAction[] = [
+      'play', 'pause', 'stop', 'previoustrack', 'nexttrack', 'seekto', 'seekbackward', 'seekforward',
+    ];
+    for (const action of actions) {
+      try {
+        navigator.mediaSession.setActionHandler(action, clear ? null :
+          details => this.mediaAction(action, details.seekTime ?? details.seekOffset));
+      } catch { /* WebViews support different subsets of the controls. */ }
     }
   }
 
   private updateMediaSessionMetadata(track: Track): void {
+    if (track.id === this.currentTrack?.id) this.currentTrack = track;
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') {
       return;
     }
@@ -786,6 +851,7 @@ export class AudioEngine {
   }
 
   private updateMediaSessionState(): void {
+    this.android.sync(this.currentTrack, this.isPlaying, this.currentTime, this.duration);
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
     try {
       navigator.mediaSession.playbackState = this.isPlaying ? 'playing' : 'paused';
@@ -807,6 +873,11 @@ export class AudioEngine {
   }
 
   dispose(): void {
+    this.loadSeq++;
+    this.htmlPlaybackRequested = false;
+    this.android.dispose();
+    this.setupMediaSessionHandlers(true);
+    if (this.songUrl) URL.revokeObjectURL(this.songUrl);
     if (this.onVisibilityChange && typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.onVisibilityChange);
       this.onVisibilityChange = null;

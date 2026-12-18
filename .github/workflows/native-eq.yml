@@ -1,4 +1,4 @@
-name: Native EQ builds
+name: Native audio builds
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ permissions:
 jobs:
   ios:
     name: iOS ARM64 (unsigned)
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 40
     env:
       CARGO_PROFILE_RELEASE_LTO: "false"
@@ -29,7 +29,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios
-      - run: command -v xcodegen || brew install xcodegen
+      - name: Prepare XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null; then
+            curl -fsSL --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+            echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+            unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+            echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          fi
       - run: npm ci
       - run: node --test tests/embedded-eq.test.js
       - run: npm exec -- tauri ios init --ci
@@ -39,6 +46,8 @@ jobs:
           ipa=$(find src-tauri/gen/apple -name '*.ipa' -print -quit)
           test -s "$ipa"
           unzip -tq "$ipa"
+          unzip -p "$ipa" 'Payload/*.app/Info.plist' > "$RUNNER_TEMP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes' "$RUNNER_TEMP/Info.plist" | grep -w audio
           cp "$ipa" Blackmamer-Music-unsigned.ipa
       - uses: actions/upload-artifact@v4
         with:
