@@ -18,6 +18,7 @@ on:
         options:
           - all
           - windows
+          - mobile
           - android
           - ios
 
@@ -62,7 +63,7 @@ jobs:
         with:
           tagName: ${{ env.RELEASE_TAG }}
           releaseName: 'Blackmamer Music ${{ env.RELEASE_TAG }}'
-          releaseBody: 'Pemutaran latar belakang dan kontrol layar kunci untuk audio yang didukung. Tombol Lanjut di YouTube membawa posisi lagu. Perbaikan pergantian lagu saat chart diperbarui.'
+          releaseBody: 'Kontrol layar kunci, prioritas audio penuh di HP, dan perbaikan pergantian lagu saat chart diperbarui.'
           releaseDraft: false
           prerelease: false
 
@@ -88,7 +89,7 @@ jobs:
   build-android:
     name: Build & Sign Android .apk (ARM64)
     runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'android' }}
+    if: ${{ github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'mobile' || inputs.platform == 'android' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -188,7 +189,7 @@ jobs:
   build-ios:
     name: Build iOS .ipa (unsigned)
     runs-on: macos-15
-    if: ${{ github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'ios' }}
+    if: ${{ github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'mobile' || inputs.platform == 'ios' }}
     timeout-minutes: 40
     env:
       CARGO_PROFILE_RELEASE_LTO: "false"

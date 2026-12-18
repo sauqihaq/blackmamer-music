@@ -1,7 +1,7 @@
 {
   "version": "1.0.2",
   "pubDate": "2026-12-18T13:07:00Z",
-  "notes": "Pemutaran latar belakang dan kontrol layar kunci untuk audio yang didukung. Tombol Lanjut di YouTube membawa posisi lagu. Perbaikan pergantian lagu saat chart diperbarui.",
+  "notes": "Kontrol layar kunci dan pencarian audio penuh untuk lagu YouTube dan chart di HP. Jika tidak ada yang cocok, pilih file audio atau tautan SoundCloud di pemutar.",
   "catalogUrl": "/catalog.json",
   "downloads": {
     "windows": "https://blackmamer-music.vercel.app/download",

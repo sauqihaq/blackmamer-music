@@ -151,7 +151,8 @@ const unconfiguredProxies = new Set<string>();
  */
 export async function searchSoundCloudOfficial(
   query: string,
-  config: SoundCloudConfig
+  config: SoundCloudConfig,
+  signal?: AbortSignal
 ): Promise<SoundCloudSearchResult[]> {
   const q = query.trim();
   if (!q) return [];
@@ -178,7 +179,7 @@ export async function searchSoundCloudOfficial(
     headers.Authorization = `OAuth ${token}`;
   }
 
-  const res = await fetch(endpoint, { headers });
+  const res = await fetch(endpoint, { headers, signal });
   if (!res.ok) {
     if (proxy) {
       const payload = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;

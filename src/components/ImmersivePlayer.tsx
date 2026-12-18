@@ -26,6 +26,7 @@ import { isTauri, windowClose, windowMinimize, windowToggleMaximize } from '../s
 import { formatTime } from '../utils/format';
 import { GlassCircleButton } from './GlassButton';
 import { HeartBurstButton } from './HeartBurstButton';
+import { AudioChoice } from './AudioChoice';
 import { WaveformVisualizer } from './WaveformVisualizer';
 
 const ImmersiveSeek: React.FC = () => {
@@ -109,8 +110,6 @@ const ImmersiveLyrics: React.FC<{ mobile?: boolean }> = ({ mobile = false }) => 
 
 export const ImmersivePlayer: React.FC = () => {
   const {
-    getTime,
-    showToast,
     immersive,
     setImmersive,
     currentTrack,
@@ -181,27 +180,7 @@ export const ImmersivePlayer: React.FC = () => {
 
         <div className="flex items-center gap-1.5">
           {currentTrack.source === 'youtube' && currentTrack.youtubeId && (
-            <a
-              href={'https://www.youtube.com/watch?v=' + encodeURIComponent(currentTrack.youtubeId)}
-              className="glass-card inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold text-white"
-              rel="noopener noreferrer"
-              target="_blank"
-              onClick={event => {
-                const link = new URL(event.currentTarget.href);
-                link.searchParams.set('t', Math.max(0, Math.floor(getTime().currentTime)) + 's');
-                if (isPlaying) togglePlay();
-                if (isTauri()) {
-                  event.preventDefault();
-                  void import('@tauri-apps/plugin-opener').then(({openUrl}) => openUrl(link.href))
-                    .catch(() => showToast('YouTube tidak bisa dibuka. Tekan Play untuk lanjut di sini.', 'error'));
-                } else {
-                  event.currentTarget.href = link.href;
-                }
-              }}
-            >
-              <PlaySquare size={16}/>
-              <span>Lanjut di YouTube<small className="mt-0.5 block text-[10px] font-medium text-white/80">Layar mati dengan Premium</small></span>
-            </a>
+            <AudioChoice key={currentTrack.youtubeId} title={currentTrack.title} videoId={currentTrack.youtubeId}/>
           )}
           {nativeWin ? (
             <>

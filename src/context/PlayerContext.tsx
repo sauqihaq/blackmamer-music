@@ -9,6 +9,9 @@ import React, {
 } from 'react';
 import { getActiveLyricIndex } from '../utils/format';
 import { syncEmbeddedEq } from '../audio/embeddedEq';
+import { matchAudio } from '../audio/audioMatch';
+import { isMobilePlayback } from '../audio/mobilePlayback';
+import { findFullAudio } from '../services/findFullAudio';
 import { AudioEngine, type PlaybackTimeSnapshot } from '../audio/AudioEngine';
 import { shareSoundCloudTrack } from '../services/community';
 import { resolveSoundCloudUrl } from '../audio/soundcloudWidget';
@@ -94,9 +97,9 @@ interface PlayerContextValue {
   deletePlaylist: (id: string) => void;
   addTrackToPlaylist: (playlistId: string, trackId: string) => void;
   removeTrackFromPlaylist: (playlistId: string, trackId: string) => void;
-  importLocalFiles: (files: FileList | File[]) => void;
+  importLocalFiles: (files: FileList | File[], pairId?: string) => void;
   scanMusicFolder: (customDir?: string) => Promise<number>;
-  addSoundCloudUrl: (url: string, playNow?: boolean) => Promise<Track>;
+  addSoundCloudUrl: (url: string, playNow?: boolean, pairId?: string) => Promise<Track>;
   addSoundCloudResult: (item: SoundCloudSearchResult, playNow?: boolean) => Track;
   addYouTubeUrl: (url: string, playNow?: boolean) => Promise<Track>;
   addYouTubeResult: (item: YouTubeSearchResult, playNow?: boolean) => Track;
@@ -309,6 +312,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const stateRef = useRef({ tracks, queue, currentTrack, shuffle, repeat, settings, likedIds });
   stateRef.current = { tracks, queue, currentTrack, shuffle, repeat, settings, likedIds };
   const resolveSeqRef = useRef(0);
+  const lookup = useRef<AbortController | null>(null);
+  const playSharedRef = useRef<(song: Track) => void>(() => {});
+  useEffect(() => () => { resolveSeqRef.current++; lookup.current?.abort(); }, []);
   const ytWarnedRef = useRef(false);
   const ytQuotaExhaustedRef = useRef(false);
 
@@ -477,7 +483,14 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const openSharedPayload = useCallback(
     async (payload: IncomingSharePayload, autoplay: boolean) => {
       hasIncomingShareRef.current = true;
+      const request = ++resolveSeqRef.current;
+      lookup.current?.abort();
       const stageTrack = (track: Track) => {
+        if (request !== resolveSeqRef.current) return;
+        if (autoplay && track.source === 'youtube' && isMobilePlayback()) {
+          playSharedRef.current(track);
+          return;
+        }
         setSessionTracks((prev) => [track, ...prev.filter((t) => t.id !== track.id)].slice(0, 120));
         setCurrentTrackId(track.id);
         setQueue((prev) => [track.id, ...prev.filter((id) => id !== track.id)]);
@@ -649,9 +662,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     []
   );
 
-  const playTrack = useCallback(
+  const startPlay = useCallback(
     (trackOrId: Track | string, queueIds?: string[]) => {
-      const seq = ++resolveSeqRef.current;
+      const seq = resolveSeqRef.current;
       let target =
         typeof trackOrId === 'string'
           ? stateRef.current.tracks.find((t) => t.id === trackOrId)
@@ -661,7 +674,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const originalId = target.id;
 
       // 1. Smart full-track upgrade from already saved Local/YouTube/SoundCloud/Subsonic copy
-      if (target.source === 'chart') {
+      if (target.source === 'chart' && !isMobilePlayback()) {
         const norm = (s: string) => s.toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9]/g, '');
         const want = norm(target.title);
         const fullMatch = stateRef.current.tracks.find(
@@ -750,16 +763,61 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [commitPlay, showToast]
   );
 
+  const playTrack = useCallback(
+    (trackOrId: Track | string, queueIds?: string[]) => {
+      const { tracks: library, settings: cfg } = stateRef.current;
+      const song = typeof trackOrId === 'string' ? library.find(t => t.id === trackOrId) : trackOrId;
+      if (!song) return;
+      const seq = ++resolveSeqRef.current;
+      lookup.current?.abort();
+      lookup.current = null;
+      if (!isMobilePlayback() || !(song.source === 'youtube' || (song.source === 'chart' && song.isPreview))) {
+        startPlay(song, queueIds);
+        return;
+      }
+      playbackChosen.current = true;
+      const selectAudio = (audio: Track) => {
+        commitPlay(audio, queueIds, song.id);
+        const provider = audio.source === 'soundcloud' ? 'SoundCloud' : audio.source === 'audius' ? 'Audius' :
+          audio.source === 'local' ? 'file lokal' : 'koleksi musik';
+        showToast('Audio dari ' + provider + ' · Bisa diputar saat layar mati');
+      };
+      const saved = matchAudio(song, library);
+      if (saved) {
+        selectAudio(saved);
+        return;
+      }
+      const controller = new AbortController();
+      lookup.current = controller;
+      showToast('Mencari audio penuh untuk layar mati…');
+      void findFullAudio(song, cfg, controller).then(audio => {
+        if (seq !== resolveSeqRef.current) return;
+        lookup.current = null;
+        if (audio) selectAudio(audio);
+        else startPlay(song, queueIds);
+      });
+    },
+    [commitPlay, showToast, startPlay]
+  );
+  playSharedRef.current = playTrack;
+
   const togglePlay = useCallback(() => {
     const engine = engineRef.current;
     if (!engine) return;
     if (isPlaying) {
+      resolveSeqRef.current++;
+      lookup.current?.abort();
+      lookup.current = null;
       engine.pause();
       return;
     }
     const { currentTrack: cur, settings: cfg } = stateRef.current;
     playbackChosen.current = true;
     setKeepDemoQueue(cur?.source === 'synth');
+    if (cur?.source === 'youtube' && isMobilePlayback() && engine.getTime().currentTime < 0.1) {
+      playTrack(cur);
+      return;
+    }
     if (
       cur &&
       cur.source === 'chart' &&
@@ -962,7 +1020,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   const importLocalFiles = useCallback(
-    (files: FileList | File[]) => {
+    (files: FileList | File[], pairId?: string) => {
       const list = Array.from(files).filter(
         (f) => f.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac|aac|webm)$/i.test(f.name)
       );
@@ -990,6 +1048,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           duration: 180,
           cover: '/covers/cover-vinyl.webp',
           source: 'local',
+          audioFor: pairId ? [pairId] : undefined,
           audioUrl: URL.createObjectURL(file),
           addedAt: Date.now(),
         };
@@ -1060,15 +1119,20 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const addSoundCloudUrl = useCallback(
-    async (url: string, playNow = true): Promise<Track> => {
+    async (url: string, playNow = true, pairId?: string): Promise<Track> => {
       // Save in parallel so the catalog never blocks playback.
       const shared = shareSoundCloudTrack(url);
       const existing = stateRef.current.tracks.find(
         (t) => t.source === 'soundcloud' && t.soundcloudUrl?.toLowerCase() === url.trim().toLowerCase()
       );
       const track = existing ?? await resolveSoundCloudUrl(url);
+      if (pairId) {
+        const paired = { ...track, audioFor: [...new Set([...(track.audioFor ?? []), pairId])] };
+        setCustomTracks(prev => [paired, ...prev.filter(t => t.id !== paired.id)
+          .map(t => t.audioFor?.includes(pairId) ? { ...t, audioFor: t.audioFor.filter(id => id !== pairId) } : t)]);
+      }
       if (!existing) {
-        setCustomTracks((prev) => [track, ...prev]);
+        if (!pairId) setCustomTracks((prev) => [track, ...prev]);
         setQueue((prev) => [track.id, ...prev.filter((id) => id !== track.id)]);
       }
       if (playNow) playTrack(track);

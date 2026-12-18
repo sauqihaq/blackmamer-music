@@ -41,6 +41,8 @@ export interface Track {
   soundcloudUrl?: string;
   /** Official 11-character YouTube video ID (for 'youtube') */
   youtubeId?: string;
+  /** Video IDs explicitly paired with this recording on this device. */
+  audioFor?: string[];
   /** Optional external permalink for attribution (e.g. Audius track page) */
   permalink?: string;
   /** Optional synth recipe (for offline fallback demo tracks) */
