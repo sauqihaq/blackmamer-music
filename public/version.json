@@ -1,7 +1,7 @@
 {
-  "version": "1.0.2",
-  "pubDate": "2026-12-18T13:07:00Z",
-  "notes": "Kontrol layar kunci dan pencarian audio penuh untuk lagu YouTube dan chart di HP. Jika tidak ada yang cocok, pilih file audio atau tautan SoundCloud di pemutar.",
+  "version": "1.0.3",
+  "pubDate": "2026-12-18T15:50:00Z",
+  "notes": "Perbaikan pemutaran lagu instan di HP (PWA, Android APK, iPhone IPA) tanpa macet di 0:00, kontrol layar kunci, dan pasangan audio latar untuk lagu YouTube.",
   "catalogUrl": "/catalog.json",
   "downloads": {
     "windows": "https://blackmamer-music.vercel.app/download",

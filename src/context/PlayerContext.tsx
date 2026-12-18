@@ -787,14 +787,19 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         selectAudio(saved);
         return;
       }
+      // Start playback immediately inside the user's tap gesture so iOS/Android
+      // PWA autoplay policies do not block playback after a network delay.
+      startPlay(song, queueIds);
       const controller = new AbortController();
       lookup.current = controller;
-      showToast('Mencari audio penuh untuk layar mati…');
       void findFullAudio(song, cfg, controller).then(audio => {
         if (seq !== resolveSeqRef.current) return;
         lookup.current = null;
-        if (audio) selectAudio(audio);
-        else startPlay(song, queueIds);
+        if (!audio) return;
+        const tagged = song.youtubeId
+          ? { ...audio, audioFor: [...new Set([...(audio.audioFor ?? []), song.youtubeId])] }
+          : audio;
+        setSessionTracks(prev => [tagged, ...prev.filter(t => t.id !== tagged.id)].slice(0, 120));
       });
     },
     [commitPlay, showToast, startPlay]
@@ -811,11 +816,16 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       engine.pause();
       return;
     }
-    const { currentTrack: cur, settings: cfg } = stateRef.current;
+    const { currentTrack: cur, settings: cfg, tracks: library } = stateRef.current;
     playbackChosen.current = true;
     setKeepDemoQueue(cur?.source === 'synth');
     if (cur?.source === 'youtube' && isMobilePlayback() && engine.getTime().currentTime < 0.1) {
-      playTrack(cur);
+      const saved = matchAudio(cur, library);
+      if (saved) {
+        commitPlay(saved, undefined, cur.id);
+        return;
+      }
+      void engine.play();
       return;
     }
     if (
@@ -832,7 +842,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return;
     }
     void engine.play();
-  }, [isPlaying, playTrack]);
+  }, [commitPlay, isPlaying, playTrack]);
 
   const nextTrack = useCallback(() => {
     const { queue: q, tracks: all, currentTrack: cur, shuffle: shuf, repeat: rep } = stateRef.current;

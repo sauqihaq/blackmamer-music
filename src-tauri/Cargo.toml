@@ -1,6 +1,6 @@
 [package]
 name = "blackmamer_music"
-version = "1.0.2"
+version = "1.0.3"
 description = "Blackmamer Music — Lightweight cross-platform liquid-glass music streaming app"
 authors = ["Blackmamer Studio"]
 edition = "2021"

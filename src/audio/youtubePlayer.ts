@@ -17,6 +17,7 @@ interface YTPlayerInstance {
   unMute(): void;
   getCurrentTime(): number;
   getDuration(): number;
+  getPlayerState?(): number;
   getVideoData?(): { title?: string; author?: string; video_id?: string };
   destroy(): void;
 }
@@ -408,6 +409,7 @@ export class YouTubeBridge {
   private ready = false;
   private initSeq = 0;
   private pollTimer: number | null = null;
+  private autoplayCheckTimer: number | null = null;
   private volume = 0.78;
   private lastVideoId: string | null = null;
   private lastTime = 0;
@@ -460,8 +462,33 @@ export class YouTubeBridge {
     }
   }
 
+  private clearAutoplayCheck(): void {
+    if (this.autoplayCheckTimer !== null) {
+      window.clearTimeout(this.autoplayCheckTimer);
+      this.autoplayCheckTimer = null;
+    }
+  }
+
+  private scheduleAutoplayCheck(seq: number): void {
+    this.clearAutoplayCheck();
+    this.autoplayCheckTimer = window.setTimeout(() => {
+      this.autoplayCheckTimer = null;
+      if (seq !== this.initSeq || !this.player || !this.ready) return;
+      try {
+        const state = this.player.getPlayerState?.();
+        const st = window.YT?.PlayerState;
+        if (st && state !== st.PLAYING && state !== st.BUFFERING) {
+          this.callbacks.onStateChange(false);
+        }
+      } catch {
+        // Ignore transient iframe state
+      }
+    }, 1600);
+  }
+
   private destroyPlayer(): void {
     this.stopPolling();
+    this.clearAutoplayCheck();
     this.initSeq += 1;
     this.ready = false;
     try {
@@ -510,7 +537,9 @@ export class YouTubeBridge {
         try {
           if (autoplay) {
             this.player.loadVideoById({ videoId, startSeconds: this.lastTime });
+            this.scheduleAutoplayCheck(this.initSeq);
           } else {
+            this.clearAutoplayCheck();
             this.player.cueVideoById({ videoId, startSeconds: this.lastTime });
           }
           this.applyVolume();
@@ -572,11 +601,13 @@ export class YouTubeBridge {
             this.pendingLoad = null;
             if (next.autoplay) {
               this.player?.loadVideoById({ videoId: next.videoId, startSeconds: next.startAt });
+              this.scheduleAutoplayCheck(seq);
             } else {
               this.player?.cueVideoById({ videoId: next.videoId, startSeconds: next.startAt });
             }
           } else if (autoplay) {
             this.player?.playVideo();
+            this.scheduleAutoplayCheck(seq);
           }
         },
         onStateChange: (ev) => {
@@ -584,13 +615,18 @@ export class YouTubeBridge {
           const st = window.YT?.PlayerState;
           if (!st) return;
           if (ev.data === st.PLAYING) {
+            this.clearAutoplayCheck();
             this.syncMetadata();
             this.startPolling();
             this.callbacks.onStateChange(true);
+          } else if (ev.data === st.BUFFERING) {
+            this.clearAutoplayCheck();
           } else if (ev.data === st.PAUSED) {
+            this.clearAutoplayCheck();
             this.stopPolling();
             this.callbacks.onStateChange(false);
           } else if (ev.data === st.ENDED) {
+            this.clearAutoplayCheck();
             this.stopPolling();
             this.callbacks.onStateChange(false);
             this.callbacks.onFinish();
@@ -600,6 +636,7 @@ export class YouTubeBridge {
         },
         onError: (ev) => {
           if (seq !== this.initSeq) return;
+          this.clearAutoplayCheck();
           this.stopPolling();
           this.callbacks.onStateChange(false);
           const msg =
@@ -618,6 +655,7 @@ export class YouTubeBridge {
     if (this.player && this.ready) {
       try {
         this.player.playVideo();
+        this.scheduleAutoplayCheck(this.initSeq);
         return;
       } catch {
         // Fall through to queued load
@@ -635,6 +673,7 @@ export class YouTubeBridge {
 
   pause(): void {
     this.stopPolling();
+    this.clearAutoplayCheck();
     if (this.pendingLoad) {
       this.pendingLoad.autoplay = false;
     }
@@ -646,6 +685,7 @@ export class YouTubeBridge {
   }
 
   stop(): void {
+    this.clearAutoplayCheck();
     this.pendingLoad = null;
     this.lastVideoId = null;
     this.lastTime = 0;

@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Release tag (e.g. v1.0.0)'
         required: true
-        default: 'v1.0.2'
+        default: 'v1.0.3'
       platform:
         description: 'Platform to build'
         required: true
@@ -63,7 +63,7 @@ jobs:
         with:
           tagName: ${{ env.RELEASE_TAG }}
           releaseName: 'Blackmamer Music ${{ env.RELEASE_TAG }}'
-          releaseBody: 'Kontrol layar kunci, prioritas audio penuh di HP, dan perbaikan pergantian lagu saat chart diperbarui.'
+          releaseBody: 'Perbaikan pemutaran lagu instan di HP (PWA, Android APK, iPhone IPA), kontrol layar kunci, dan pasangan audio latar.'
           releaseDraft: false
           prerelease: false
 

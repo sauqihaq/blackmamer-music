@@ -573,7 +573,8 @@ export class AudioEngine {
       if (!autoplay) return;
       this.htmlPlaybackRequested = true;
       try {
-        const loop = await renderTrackLoop(track.id, track.synth);
+        const decoder = !this.directHtmlOnly ? this.ensureContext() : undefined;
+        const loop = await renderTrackLoop(track.id, track.synth, decoder);
         if (seq !== this.loadSeq || !this.htmlPlaybackRequested) return;
         this.songUrl = URL.createObjectURL(mobileSong(loop, this.duration));
         // The UI keeps the original track. Internally the standard media deck
