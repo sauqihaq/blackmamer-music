@@ -563,7 +563,9 @@ export class AudioEngine {
 
     this.directAudio?.pause();
 
-    if (track.source === 'synth' && track.synth && isMobilePlayback()) {
+    // Native Android keeps Web Audio alive with its media service. Avoid
+    // loading a large generated WAV through the embedded Android WebView.
+    if (track.source === 'synth' && track.synth && isMobilePlayback() && !this.android.connected) {
       this.htmlAudio?.pause();
       this.isPlaying = false;
       this.stopTicking();
@@ -642,7 +644,7 @@ export class AudioEngine {
     }
 
     const ctx = this.ensureContext();
-    const buffer = await renderTrackLoop(track.id, track.synth);
+    const buffer = await renderTrackLoop(track.id, track.synth, this.android.connected ? ctx : undefined);
     if (seq !== this.loadSeq) return;
 
     this.fadeOutActiveSynth(fade);

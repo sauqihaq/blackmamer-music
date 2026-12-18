@@ -40,13 +40,27 @@ function createNoiseBuffer(ctx: BaseAudioContext, duration = 0.25): AudioBuffer 
  * Renders a lush, seamless 8-bar stereo AudioBuffer on demand using OfflineAudioContext.
  * Zero external MP3 bloat, zero CORS errors, full live FFT & EQ responsiveness.
  */
-export async function renderTrackLoop(trackId: string, recipe: SynthRecipe): Promise<AudioBuffer> {
+export async function renderTrackLoop(trackId: string, recipe: SynthRecipe, decoder?: AudioContext): Promise<AudioBuffer> {
   const cached = bufferCache.get(trackId);
   if (cached) {
     // Refresh LRU order
     bufferCache.delete(trackId);
     bufferCache.set(trackId, cached);
     return cached;
+  }
+
+  // Android can spend tens of seconds convolving reverb in OfflineAudioContext.
+  // These short Opus loops are renders of the bundled recipes, with no network dependency.
+  if (decoder && /^bm-(0[1-9]|10)$/.test(trackId)) {
+    try {
+      const response = await fetch('/loops/' + trackId + '.ogg');
+      if (response.ok) {
+        const audio = await decoder.decodeAudioData(await response.arrayBuffer());
+        return cacheLoop(trackId, audio);
+      }
+    } catch {
+      // Older WebViews can still synthesize the same song below.
+    }
   }
 
   const beat = 60 / recipe.bpm;
@@ -364,6 +378,10 @@ export async function renderTrackLoop(trackId: string, recipe: SynthRecipe): Pro
     }
   }
 
+  return cacheLoop(trackId, rendered);
+}
+
+function cacheLoop(trackId: string, rendered: AudioBuffer): AudioBuffer {
   if (bufferCache.size >= MAX_CACHED_BUFFERS) {
     const oldest = bufferCache.keys().next().value;
     if (oldest) bufferCache.delete(oldest);

@@ -64,6 +64,10 @@ export class AndroidPlayback {
     };
   }
 
+  get connected() {
+    return Boolean(this.port);
+  }
+
   sync(track: Track | null, playing: boolean, position: number, duration: number) {
     if (!this.port) return;
     if (!track || track.source === 'youtube') {

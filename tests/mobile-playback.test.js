@@ -14,6 +14,15 @@ function load(window = {}) {
   return exports;
 }
 
+test('the native Android demo catalog ships with ten Opus loops', () => {
+  for (let i = 1; i <= 10; i++) {
+    const id = 'bm-' + String(i).padStart(2, '0');
+    const bytes = readFileSync(new URL('../public/loops/' + id + '.ogg', import.meta.url));
+    assert.equal(bytes.toString('ascii', 0, 4), 'OggS');
+    assert.ok(bytes.subarray(0, 100).includes('OpusHead'));
+  }
+});
+
 test('mobile songs have exact finite duration, repeated stereo samples and no silent tail', async () => {
   const buffer = {
     length: 2, sampleRate: 8000, numberOfChannels: 2,
@@ -41,6 +50,8 @@ test('only an active app track opens a native session, and YouTube releases it',
   window.top = window;
   const actions = [];
   const playback = new (load(window).AndroidPlayback)((...args) => actions.push(args));
+  assert.equal(playback.connected, true);
+  assert.equal(new (load().AndroidPlayback)(() => {}).connected, false);
   const track = { title: 'Song', artist: 'Artist', source: 'soundcloud' };
   playback.sync(track, false, 0, 180);
   assert.equal(sent.length, 0);
